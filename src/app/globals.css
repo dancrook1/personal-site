@@ -1,26 +1,150 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* The site is dark only. <html> always carries .dark so shadcn's dark: styles apply. */
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-faint: var(--faint);
+  --color-tint: var(--tint);
+  --color-disabled: var(--disabled);
+  --color-hud: var(--hud);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-geist-sans);
+
+  --text-tiny: 11px;
+  --text-tiny--line-height: 1.4;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.4;
+  --text-label: 13px;
+  --text-label--line-height: 1.4;
+  --text-body: 15px;
+  --text-body--line-height: 1.6;
+  --text-display: 36px;
+  --text-display--line-height: 1.2;
+  --text-display--letter-spacing: -0.8px;
+
+  --shadow-hud: 0 12px 32px rgb(0 0 0 / 65%);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Dark only. Values come from personalsite.pen. */
+:root {
+  color-scheme: dark;
+  /* Everything on the site is square. */
+  --radius: 0rem;
+
+  --background: #050506;
+  --foreground: #eceef2;
+  --muted-foreground: #a3a8b3;
+  --faint: #6b7180;
+  /* Camo tint. The camo picker swaps this per camo. */
+  --tint: #8fa9d6;
+  --disabled: #4a4e59;
+  /* HUD chrome (nav strip, camo button) sits on the page colour. */
+  --hud: #050506;
+
+  --card: #050506;
+  --card-foreground: #eceef2;
+  --popover: #0c0d10;
+  --popover-foreground: #eceef2;
+  --primary: #eceef2;
+  --primary-foreground: #050506;
+  --secondary: #1e2129;
+  --secondary-foreground: #eceef2;
+  --muted: #121317;
+  --accent: #1e2129;
+  --accent-foreground: #eceef2;
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: #1e2129;
+  --input: rgb(255 255 255 / 14%);
+  --ring: #8fa9d6;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Employer names in the Now section. */
+@theme {
+  --text-title: 18px;
+  --text-title--line-height: 1.4;
+}
+
+/*
+  Motion. Hovers and presses run 150-220ms on ease-out-quint, checks spring in on ease-spring.
+  Anything that moves an element goes behind motion-safe: at the call site, so reduced motion keeps
+  the colour and opacity changes and drops the movement.
+*/
+@theme {
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-fade-in: fade-in 260ms var(--ease-out-quint) both;
+  --animate-rise: rise 260ms var(--ease-out-quint) both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
+}
+
+/* Registered so CamoShell can fade the tint between camos instead of snapping. */
+@property --tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8fa9d6;
+}
+
+/* A tint underline that draws in from the left. */
+@utility link-underline {
+  background: linear-gradient(var(--tint), var(--tint)) no-repeat 0 100% / 0 1px;
+  transition:
+    background-size 220ms var(--ease-out-quint),
+    color 150ms var(--ease-out-quint);
+
+  &:hover,
+  &:focus-visible {
+    background-size: 100% 1px;
+  }
 }
