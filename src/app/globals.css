@@ -11,6 +11,8 @@
   --color-faint: var(--faint);
   --color-tint: var(--tint);
   --color-disabled: var(--disabled);
+  --color-well: var(--well);
+  --color-placeholder: var(--placeholder);
   --color-hud: var(--hud);
   --color-ring: var(--ring);
   --color-input: var(--input);
@@ -66,6 +68,9 @@
   /* Camo tint. The camo picker swaps this per camo. */
   --tint: #8fa9d6;
   --disabled: #4a4e59;
+  /* Recessed surfaces such as the contact form. */
+  --well: #08090b;
+  --placeholder: #454a55;
   /* HUD chrome (nav strip, camo button) sits on the page colour. */
   --hud: #050506;
 
@@ -80,7 +85,7 @@
   --muted: #121317;
   --accent: #1e2129;
   --accent-foreground: #eceef2;
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: #e58a86;
   --border: #1e2129;
   --input: rgb(255 255 255 / 14%);
   --ring: #8fa9d6;
@@ -119,6 +124,8 @@
   --animate-leave: leave 200ms var(--ease-out-quint) both;
   /* The unlock toast's timer bar. */
   --animate-drain: drain 6s linear both;
+  /* The ruler under a button that is waiting on the server. */
+  --animate-ruler-march: ruler-march 600ms linear infinite;
 
   @keyframes fade-in {
     from {
@@ -147,6 +154,11 @@
       scale: 0 1;
     }
   }
+  @keyframes ruler-march {
+    to {
+      background-position-x: 30px, 30px;
+    }
+  }
 }
 
 /* Registered so CamoShell can fade the tint between camos instead of snapping. */
@@ -167,4 +179,22 @@
   &:focus-visible {
     background-size: 100% 1px;
   }
+}
+
+/*
+  The ruler under a ruler button: a 6px major tick every 30px and a 3px minor tick every 6px, drawn in
+  currentColor. The width rounds down to whole ticks so the ruler always ends on one.
+*/
+@utility ruler {
+  display: block;
+  height: 6px;
+  width: calc(round(down, 100%, 6px) + 1px);
+  background-image:
+    linear-gradient(to right, currentColor 1px, transparent 1px),
+    linear-gradient(to right, currentColor 1px, transparent 1px);
+  background-size:
+    30px 6px,
+    6px 3px;
+  background-repeat: repeat-x;
+  transition: color 150ms var(--ease-out-quint);
 }
