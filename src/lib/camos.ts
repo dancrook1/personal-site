@@ -103,7 +103,7 @@ export const camos = [
     scale: 0.5,
     palette: { bg: ground, deep: "#141d33", mid: "#1e2f55", light: "#34558a", bright: "#4f7fb5" },
     tint: "#8fa9d6",
-    challenge: { task: "Stay 30 seconds", done: "You browsed for 30 seconds." },
+    challenge: { task: "Enter the Konami code", done: "You entered the Konami code." },
   },
   {
     id: "red-tiger",
@@ -113,7 +113,7 @@ export const camos = [
     scale: 0.5,
     palette: { bg: ground, deep: "#2a181b", mid: "#752c30", light: "#a83d3f", bright: "#cf5252" },
     tint: "#e58a86",
-    challenge: { task: "Reach the bottom", done: "You reached the bottom of the page." },
+    challenge: { task: "Do a 360 on the compass", done: "You spun the compass all the way round." },
   },
   {
     id: "autumn",
