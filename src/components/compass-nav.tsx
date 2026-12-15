@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 
+import { useUnlockCamo } from "@/components/camo/camo-shell";
 import { sections } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 
@@ -58,6 +59,9 @@ export function CompassNav({ className }: { className?: string }) {
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState<number | null>(null);
   const [solid, setSolid] = useState(false);
+  // Jumping to every section unlocks Red Tiger: a full 360 on the compass.
+  const unlock = useUnlockCamo();
+  const jumped = useRef(new Set<number>());
 
   useEffect(() => {
     let frame = 0;
@@ -86,6 +90,8 @@ export function CompassNav({ className }: { className?: string }) {
 
   const jumpTo = (index: number) => (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
+    jumped.current.add(index);
+    if (jumped.current.size === count) unlock("red-tiger");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({
       top: sectionAnchors()[index] ?? 0,

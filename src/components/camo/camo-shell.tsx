@@ -32,43 +32,65 @@ const noSubscribe = () => () => {};
 const serverCamo = (): CamoId => "woodland";
 const camoById = (id: CamoId) => camos.find((camo) => camo.id === id) ?? camos[0];
 
-const stayMs = 30_000;
+type KonamiInput = "up" | "down" | "left" | "right" | "b" | "a" | "tap";
 
-/** When this tab first opened the site. Kept in sessionStorage so a reload doesn't restart the clock. */
-function visitStart(): number {
-  const key = "camo-visit-start";
-  try {
-    const stored = Number(sessionStorage.getItem(key));
-    if (stored > 0) return stored;
-    const now = Date.now();
-    sessionStorage.setItem(key, String(now));
-    return now;
-  } catch {
-    return Date.now();
-  }
+// Each step lists the inputs that count for it. Phones have no B or A, so a tap stands in for both.
+const konamiCode: readonly (readonly KonamiInput[])[] = [
+  ["up"], ["up"], ["down"], ["down"], ["left"], ["right"], ["left"], ["right"], ["b", "tap"], ["a", "tap"],
+];
+
+const keyInputs = new Map<string, KonamiInput>([
+  ["ArrowUp", "up"],
+  ["ArrowDown", "down"],
+  ["ArrowLeft", "left"],
+  ["ArrowRight", "right"],
+  ["b", "b"],
+  ["B", "b"],
+  ["a", "a"],
+  ["A", "a"],
+]);
+
+/** A finger that moves under 10px is a tap, and one that moves 30px or more is a swipe. Anything between counts for nothing. */
+function touchInput(dx: number, dy: number): KonamiInput | undefined {
+  const distance = Math.hypot(dx, dy);
+  if (distance < 10) return "tap";
+  if (distance < 30) return undefined;
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? "right" : "left";
+  return dy > 0 ? "down" : "up";
 }
 
-/** The page-wide challenges: 30 seconds on the site, and the bottom of the page. */
-function usePageChallenges(unlock: (id: ChallengeCamoId) => void) {
+/** Blue Tiger's challenge: the Konami code anywhere on the page, typed on a keyboard or swiped and tapped on a phone. */
+function useKonamiCode(unlock: (id: ChallengeCamoId) => void) {
   useEffect(() => {
-    const start = visitStart();
-    const checkStay = () => {
-      if (Date.now() - start >= stayMs) unlock("blue-tiger");
+    let recent: KonamiInput[] = [];
+    const enter = (input: KonamiInput | undefined) => {
+      // Anything outside the code starts it over.
+      recent = input ? [...recent, input].slice(-konamiCode.length) : [];
+      const entered = recent.length === konamiCode.length && konamiCode.every((step, i) => step.includes(recent[i]));
+      if (entered) unlock("blue-tiger");
     };
-    // Browsers can pause timers in hidden tabs, so coming back to the page checks again.
-    const timer = setTimeout(checkStay, Math.max(0, start + stayMs - Date.now()));
-    const onScroll = () => {
-      const { scrollHeight } = document.documentElement;
-      if (window.scrollY + window.innerHeight >= scrollHeight - 2) unlock("red-tiger");
+
+    const onKeyDown = (event: KeyboardEvent) => enter(keyInputs.get(event.key));
+
+    // Swipes also scroll the page, so this reads raw touches rather than pointer events, which cancel once a scroll starts.
+    let start: { x: number; y: number } | null = null;
+    const onTouchStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      start = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null;
     };
-    document.addEventListener("visibilitychange", checkStay);
-    window.addEventListener("focus", checkStay);
-    window.addEventListener("scroll", onScroll, { passive: true });
+    const onTouchEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      if (start && touch) enter(touchInput(touch.clientX - start.x, touch.clientY - start.y));
+      start = null;
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
     return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", checkStay);
-      window.removeEventListener("focus", checkStay);
-      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchend", onTouchEnd);
     };
   }, [unlock]);
 }
@@ -90,46 +112,47 @@ export function CamoShell({ nav, children }: { nav: ReactNode; children: ReactNo
     const fresh = unlockCamo(id);
     if (fresh.length > 0) setToasts((queue) => [...queue, ...fresh]);
   }, []);
-  usePageChallenges(unlock);
+  useKonamiCode(unlock);
   const toast = toasts[0];
 
   return (
-    // --tint is a registered colour (globals.css), so a new camo fades the tint in rather than snapping.
-    <div
-      className="relative isolate transition-[--tint] duration-400 ease-out-quint"
-      style={{ "--tint": equipped.tint }}
-    >
-      <div className="absolute inset-x-0 top-0 -z-10 h-120">
-        {/* Zoom 2 matches the design's header: Blue Tiger is 0.5 on its tile and 1 here. */}
-        <DitherCamo camo={equipped} zoom={2} warp={hoverWarp} />
-        {"light" in equipped && (
-          // Not in the design: keeps white header text readable on light camos.
-          <div className="absolute inset-0 bg-linear-to-b from-transparent via-background/75 via-35% to-background/85" />
-        )}
-      </div>
-
-      <div className="fixed inset-x-0 top-4 z-50 flex justify-center px-5">
-        {nav}
-        <div className="absolute top-2.25 right-5">
-          <CamoPicker equipped={equipped} unlocked={unlocked} onEquip={setChosenId} />
+    // The nav sits inside the unlock context too: the compass runs Red Tiger's challenge.
+    <UnlockCamoContext value={unlock}>
+      {/* --tint is a registered colour (globals.css), so a new camo fades the tint in rather than snapping. */}
+      <div
+        className="relative isolate transition-[--tint] duration-400 ease-out-quint"
+        style={{ "--tint": equipped.tint }}
+      >
+        <div className="absolute inset-x-0 top-0 -z-10 h-120">
+          {/* Zoom 2 matches the design's header: Blue Tiger is 0.5 on its tile and 1 here. */}
+          <DitherCamo camo={equipped} zoom={2} warp={hoverWarp} />
+          {"light" in equipped && (
+            // Not in the design: keeps white header text readable on light camos.
+            <div className="absolute inset-0 bg-linear-to-b from-transparent via-background/75 via-35% to-background/85" />
+          )}
         </div>
-      </div>
 
-      {/* Always mounted, so screen readers hear each toast as it arrives. Sits 16px under the nav. */}
-      <div role="status" className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-5">
-        {toast && (
-          <UnlockToast
-            key={toast}
-            camo={camoById(toast)}
-            onEquip={() => setChosenId(toast)}
-            onDone={() => setToasts((queue) => queue.slice(1))}
-          />
-        )}
-      </div>
+        <div className="fixed inset-x-0 top-4 z-50 flex justify-center px-5">
+          {nav}
+          <div className="absolute top-2.25 right-5">
+            <CamoPicker equipped={equipped} unlocked={unlocked} onEquip={setChosenId} />
+          </div>
+        </div>
 
-      <UnlockCamoContext value={unlock}>
+        {/* Always mounted, so screen readers hear each toast as it arrives. Sits 16px under the nav. */}
+        <div role="status" className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-5">
+          {toast && (
+            <UnlockToast
+              key={toast}
+              camo={camoById(toast)}
+              onEquip={() => setChosenId(toast)}
+              onDone={() => setToasts((queue) => queue.slice(1))}
+            />
+          )}
+        </div>
+
         <EquippedCamoContext value={equipped}>{children}</EquippedCamoContext>
-      </UnlockCamoContext>
-    </div>
+      </div>
+    </UnlockCamoContext>
   );
 }
