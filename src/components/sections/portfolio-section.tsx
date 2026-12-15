@@ -1,29 +1,42 @@
 "use client";
 
 import { Tabs } from "@base-ui/react/tabs";
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import Image, { type StaticImageData } from "next/image";
 import { useState } from "react";
 
 import { Section } from "@/components/section";
-import dorkingShot from "@/images/portfolio/dorking-self-store.png";
 import pcConfiguratorShot from "@/images/portfolio/pc-configurator.png";
-import redhillShot from "@/images/portfolio/redhill-self-store.png";
+import dorkingCalculatorShot from "@/images/portfolio/self-store/dorking-calculator.png";
+import dorkingHomeShot from "@/images/portfolio/self-store/dorking-home.png";
+import dorkingPricingShot from "@/images/portfolio/self-store/dorking-pricing.png";
+import redhillHomeShot from "@/images/portfolio/self-store/redhill-home.png";
+import redhillLocalShot from "@/images/portfolio/self-store/redhill-local.png";
 import storeShot from "@/images/portfolio/wired2fire-store.png";
 
 import { CamoFill } from "./camo-fill";
 
+type Shot = {
+  /** 16:10. */
+  src: StaticImageData;
+  /** The alt text, and the gallery's caption chip when a project has more than one shot. */
+  caption: string;
+};
+
 type Project = {
   id: string;
+  /** The card title. */
   name: string;
+  /** The preview heading, when it differs from the card title. */
+  title?: string;
   /** The short line under the name on the card. */
   kind: string;
-  /** Bare domain. Internal tools have none. */
-  domain?: string;
+  /** Bare domains. Internal tools have none. */
+  domains: readonly string[];
   blurb: string;
   stack: string;
-  /** A 16:10 screenshot. Without one the preview shows the equipped camo at `seed`. */
-  shot?: StaticImageData;
+  /** One shot shows plain, more get gallery arrows, none falls back to the equipped camo at `seed`. */
+  shots: readonly Shot[];
   seed: number;
 };
 
@@ -34,22 +47,22 @@ const projects = [
     id: "store",
     name: "Wired2Fire Store",
     kind: "Next.js",
-    domain: "wired2fire.co.uk",
+    domains: ["wired2fire.co.uk"],
     blurb:
       "The storefront, rebuilt off WooCommerce as a Next.js monorepo. Odoo owns the products, stock and orders, and the site reads them from its own cache so pages stay fast.",
     stack: "Next.js 15 · Supabase · Odoo",
-    shot: storeShot,
+    shots: [{ src: storeShot, caption: "Wired2Fire Store homepage" }],
     seed: 3,
   },
   {
     id: "configurator",
     name: "PC Configurator",
     kind: "Next.js + Odoo",
-    domain: "wired2fire.co.uk",
+    domains: ["wired2fire.co.uk"],
     blurb:
       "Pick a base PC and swap the parts. Odoo checks every choice for compatibility and sets the final price server side, so the build on screen is one the workshop can make.",
     stack: "Next.js 15 · Odoo",
-    shot: pcConfiguratorShot,
+    shots: [{ src: pcConfiguratorShot, caption: "PC Configurator, choosing case fans" }],
     seed: 11,
   },
   {
@@ -58,7 +71,9 @@ const projects = [
     kind: "Microsoft 365",
     blurb:
       "An in-house helpdesk that replaced the shared inbox. Mail arrives in Microsoft 365 mailboxes and becomes tickets the team can assign and follow up.",
+    domains: [],
     stack: "Microsoft 365",
+    shots: [],
     seed: 19,
   },
   {
@@ -66,28 +81,28 @@ const projects = [
     name: "Dandroid",
     kind: "Teams bot",
     blurb: "A bot in Teams that answers sales and stock questions straight from Odoo, so nobody has to open the ERP to check.",
+    domains: [],
     stack: "Microsoft Teams · Odoo",
+    shots: [],
     seed: 27,
   },
   {
-    id: "dorking",
-    name: "Dorking Self Store",
-    kind: "Storage site",
-    domain: "dorkingselfstore.co.uk",
-    blurb: "The Dorking storage site, with unit sizes, prices and free units pulled live from the backend.",
+    id: "self-store",
+    name: "Dorking + Redhill",
+    title: "Dorking & Redhill Self Store",
+    kind: "Storage sites",
+    domains: ["dorkingselfstore.co.uk", "redhillselfstore.co.uk"],
+    blurb:
+      "Two storage sites in Surrey on one codebase. Both pull unit sizes, prices and free units live from the UES backend, and each has its own catalogue and local area pages.",
     stack: "Next.js 16",
-    shot: dorkingShot,
+    shots: [
+      { src: dorkingHomeShot, caption: "Dorking · Home" },
+      { src: redhillHomeShot, caption: "Redhill · Home" },
+      { src: dorkingPricingShot, caption: "Dorking · Units & pricing" },
+      { src: redhillLocalShot, caption: "Redhill · Reigate area page" },
+      { src: dorkingCalculatorShot, caption: "Dorking · Size calculator" },
+    ],
     seed: 35,
-  },
-  {
-    id: "redhill",
-    name: "Redhill Self Store",
-    kind: "Storage site",
-    domain: "redhillselfstore.co.uk",
-    blurb: "The Dorking site rebranded for Redhill, with its own catalogue and local area pages.",
-    stack: "Next.js 16",
-    shot: redhillShot,
-    seed: 41,
   },
   {
     id: "ues-backend",
@@ -95,7 +110,9 @@ const projects = [
     kind: "Bookings + payments",
     blurb:
       "The management backend behind both storage sites. Units, customers and online booking, with card payments and direct debits kept separate for each company.",
+    domains: [],
     stack: "Next.js 16 · Supabase · Stripe · GoCardless",
+    shots: [],
     seed: 47,
   },
 ] as const satisfies readonly Project[];
@@ -164,39 +181,87 @@ function ProjectPreview({ project }: { project: Project }) {
     <>
       {/* Panels mount when their tab opens, so these play on every switch. */}
       <div className="relative aspect-8/5 animate-fade-in border-b border-white/10">
-        {project.shot ? (
-          <Image
-            src={project.shot}
-            alt={`${project.name} screenshot`}
-            fill
-            sizes="(min-width: 650px) 600px, 100vw"
-            placeholder="blur"
-            className="object-cover"
-          />
-        ) : (
-          <CamoFill seed={project.seed} />
-        )}
+        <ProjectShots project={project} />
       </div>
       <div className="flex flex-col gap-2 px-4.5 pt-4 pb-4.5 animate-fade-in motion-safe:animate-rise">
-        <div className="flex items-center justify-between gap-4">
-          <h3 className="text-[15px] leading-[1.4] font-medium">{project.name}</h3>
-          {project.domain && (
-            <a
-              href={`https://${project.domain}`}
-              target="_blank"
-              rel="noreferrer"
-              className="group flex items-center gap-1 text-label text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {project.domain}
-              <ArrowUpRight
-                aria-hidden
-                className="size-3.25 transition-transform duration-200 ease-out-quint motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
-              />
-            </a>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h3 className="text-[15px] leading-[1.4] font-medium">{project.title ?? project.name}</h3>
+          {project.domains.length > 0 && (
+            <ul className="flex flex-wrap gap-x-3.5">
+              {project.domains.map((domain) => (
+                <li key={domain}>
+                  <a
+                    href={`https://${domain}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group flex items-center gap-1 text-label text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {domain}
+                    <ArrowUpRight
+                      aria-hidden
+                      className="size-3.25 transition-transform duration-200 ease-out-quint motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+                    />
+                  </a>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
         <p className="text-sm/[1.6] text-muted-foreground">{project.blurb}</p>
         <p className="font-mono text-caption text-faint">{project.stack}</p>
+      </div>
+    </>
+  );
+}
+
+const shotSizes = "(min-width: 650px) 600px, 100vw";
+const overlay = "border border-white/10 bg-background/85";
+
+/** The preview image. Panels remount on every tab switch, so the gallery always opens on its first shot. */
+function ProjectShots({ project }: { project: Project }) {
+  const [index, setIndex] = useState(0);
+  const { shots } = project;
+  const shot = shots[index];
+
+  if (!shot) return <CamoFill seed={project.seed} />;
+
+  const image = (
+    // Keyed by index so each new shot fades in rather than swapping in place.
+    <Image key={index} src={shot.src} alt={shot.caption} fill sizes={shotSizes} placeholder="blur" className="animate-fade-in object-cover" />
+  );
+  if (shots.length === 1) return image;
+
+  const step = (by: number) => setIndex((index + by + shots.length) % shots.length);
+
+  return (
+    <>
+      {image}
+      <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2">
+        <span aria-live="polite" className={`${overlay} px-2.25 py-1.25 text-caption`}>
+          {shot.caption}
+        </span>
+        <div className="flex items-center gap-1">
+          {/* The caption already says where you are, so phones drop the counter to fit. */}
+          <span aria-hidden className={`${overlay} hidden px-2.25 py-1.25 font-mono text-caption text-muted-foreground sm:block`}>
+            {index + 1} / {shots.length}
+          </span>
+          {(
+            [
+              { by: -1, label: "Previous screenshot", Icon: ChevronLeft },
+              { by: 1, label: "Next screenshot", Icon: ChevronRight },
+            ] as const
+          ).map(({ by, label, Icon }) => (
+            <button
+              key={by}
+              type="button"
+              aria-label={label}
+              onClick={() => step(by)}
+              className={`${overlay} grid size-7 place-items-center text-foreground transition duration-150 ease-out-quint hover:bg-popover motion-safe:active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2`}
+            >
+              <Icon aria-hidden className="size-3.5" />
+            </button>
+          ))}
+        </div>
       </div>
     </>
   );
