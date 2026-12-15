@@ -31,17 +31,42 @@ const noSubscribe = () => () => {};
 const serverCamo = (): CamoId => "woodland";
 const camoById = (id: CamoId) => camos.find((camo) => camo.id === id) ?? camos[0];
 
+const stayMs = 30_000;
+
+/** When this tab first opened the site. Kept in sessionStorage so a reload doesn't restart the clock. */
+function visitStart(): number {
+  const key = "camo-visit-start";
+  try {
+    const stored = Number(sessionStorage.getItem(key));
+    if (stored > 0) return stored;
+    const now = Date.now();
+    sessionStorage.setItem(key, String(now));
+    return now;
+  } catch {
+    return Date.now();
+  }
+}
+
 /** The page-wide challenges: 30 seconds on the site, and the bottom of the page. */
 function usePageChallenges(unlock: (id: ChallengeCamoId) => void) {
   useEffect(() => {
-    const timer = setTimeout(() => unlock("blue-tiger"), 30_000);
+    const start = visitStart();
+    const checkStay = () => {
+      if (Date.now() - start >= stayMs) unlock("blue-tiger");
+    };
+    // Browsers can pause timers in hidden tabs, so coming back to the page checks again.
+    const timer = setTimeout(checkStay, Math.max(0, start + stayMs - Date.now()));
     const onScroll = () => {
       const { scrollHeight } = document.documentElement;
       if (window.scrollY + window.innerHeight >= scrollHeight - 2) unlock("red-tiger");
     };
+    document.addEventListener("visibilitychange", checkStay);
+    window.addEventListener("focus", checkStay);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", checkStay);
+      window.removeEventListener("focus", checkStay);
       window.removeEventListener("scroll", onScroll);
     };
   }, [unlock]);
