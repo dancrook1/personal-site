@@ -5,8 +5,7 @@ import { useEffect, useRef } from "react";
 import type { Camo, Hex } from "@/lib/camos";
 import { cn } from "@/lib/utils";
 
-import { ditherLabShader } from "./dither-lab-shader";
-import { goldShader } from "./gold-shader";
+import { ditherWarpShader, goldWarpShader, type HoverWarp, type WarpFrame } from "./warp";
 
 type DitherCamoProps = {
   camo: Camo;
@@ -18,12 +17,14 @@ type DitherCamoProps = {
   fade?: number;
   /** Drift speed. 0 renders a still frame. */
   speed?: number;
+  /** Warps the camo while the cursor is over it. Still camos animate only while it settles. */
+  warp?: HoverWarp;
   className?: string;
 };
 
 type Shader = "dither" | "gold";
 const shaderFor = (camo: Camo): Shader => (camo.pattern === "gold" ? "gold" : "dither");
-const shaderSource = { dither: ditherLabShader, gold: goldShader } as const satisfies Record<Shader, string>;
+const shaderSource = { dither: ditherWarpShader, gold: goldWarpShader } as const satisfies Record<Shader, string>;
 
 const vertexShader = `attribute vec2 a_pos;void main(){gl_Position=vec4(a_pos,0.0,1.0);}`;
 
@@ -43,7 +44,7 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
   return shader;
 }
 
-type DrawParams = Required<Omit<DitherCamoProps, "className">>;
+type DrawParams = Required<Omit<DitherCamoProps, "className" | "warp">>;
 
 /** Compiles `shader` into `gl` and returns a function that draws one frame of a camo that uses it. */
 function createRenderer(gl: WebGLRenderingContext, shader: Shader) {
@@ -65,7 +66,13 @@ function createRenderer(gl: WebGLRenderingContext, shader: Shader) {
   const color = (name: string, hex: Hex) => gl.uniform3fv(at(name), hexToRgb(hex));
 
   // WebGL starts uniforms at 0, not at the shader's @default, so every control gets set.
-  return ({ camo, cell, zoom, fade, speed }: DrawParams, width: number, height: number, seconds: number) => {
+  return (
+    { camo, cell, zoom, fade, speed }: DrawParams,
+    width: number,
+    height: number,
+    seconds: number,
+    warp?: WarpFrame,
+  ) => {
     const dpr = window.devicePixelRatio || 1;
     gl.viewport(0, 0, width, height);
     gl.uniform2f(at("u_resolution"), width, height);
@@ -75,6 +82,14 @@ function createRenderer(gl: WebGLRenderingContext, shader: Shader) {
     float("u_fade", fade);
     float("u_speed", speed);
     color("u_bg", camo.palette.bg);
+    float("u_warp", warp?.amount ?? 0);
+    if (warp) {
+      float("u_wscale", warp.scale);
+      float("u_wspeed", warp.speed);
+      float("u_wfocus", warp.focus);
+      float("u_wradius", warp.radius);
+      gl.uniform2f(at("u_mouse"), warp.mouse[0], warp.mouse[1]);
+    }
 
     if (camo.pattern === "gold") {
       // Header Experiment 20 Gold (fi1XN): a smooth sheen with little relief and no plate seams.
@@ -121,6 +136,51 @@ function sharedRenderer(shader: Shader) {
   return (shared[shader] = { canvas, gl, draw: createRenderer(gl, shader) });
 }
 
+type Pointer = { inside: boolean; mouse: [number, number] };
+
+/**
+ * Tracks the cursor against `canvas` from the window, so camos behind other content
+ * (the header) still see it. `mouse` is in canvas heights from the top left.
+ */
+function trackPointer(canvas: HTMLCanvasElement, onEnter: () => void) {
+  const pointer: Pointer = { inside: false, mouse: [0, 0] };
+  const onMove = (event: PointerEvent) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height;
+    pointer.mouse = [x / rect.height, y / rect.height];
+    if (inside && !pointer.inside) onEnter();
+    pointer.inside = inside;
+  };
+  // A null relatedTarget means the cursor left the window.
+  const onOut = (event: PointerEvent) => {
+    if (!event.relatedTarget) pointer.inside = false;
+  };
+  window.addEventListener("pointermove", onMove, { passive: true });
+  window.addEventListener("pointerdown", onMove, { passive: true });
+  document.addEventListener("pointerout", onOut);
+  const stop = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerdown", onMove);
+    document.removeEventListener("pointerout", onOut);
+  };
+  return { pointer, stop };
+}
+
+/** Moves the hover mix towards the cursor's state. Exponential, so the ramp takes the same time at any frame rate. */
+function easeMix(mix: number, pointer: Pointer, dt: number, ease: number) {
+  const k = ease <= 0 ? 1 : 1 - Math.exp((-dt * 3000) / ease);
+  const next = mix + ((pointer.inside ? 1 : 0) - mix) * k;
+  return !pointer.inside && next < 0.002 ? 0 : next;
+}
+
+const warpFrame = (warp: HoverWarp, mix: number, pointer: Pointer): WarpFrame => ({
+  ...warp,
+  amount: warp.amount * mix,
+  mouse: pointer.mouse,
+});
+
 /** Renders a camo with the design's shader for it (dither-lab, or gold-camo for Gold) into a canvas that fills its parent. */
 export function DitherCamo({
   camo,
@@ -128,6 +188,7 @@ export function DitherCamo({
   zoom = 1,
   fade = 1,
   speed = 1,
+  warp,
   className,
 }: DitherCamoProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -149,20 +210,59 @@ export function DitherCamo({
     };
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hover = reducedMotion ? undefined : warp;
+    let mix = 0;
+
     if (speed === 0 || reducedMotion) {
       const ctx = canvas.getContext("2d");
+      // The clock only runs while hovered, scaled by the ease, so the frame left behind
+      // when the warp settles is the same still frame the next hover starts from.
+      let clock = performance.now() / 1000;
+      let frame = 0;
+      let last = 0;
+
       const paint = () => {
         const renderer = sharedRenderer(shaderFor(camo));
-        fit();
         if (!ctx || !renderer || canvas.width === 0 || canvas.height === 0) return;
-        renderer.canvas.width = canvas.width;
-        renderer.canvas.height = canvas.height;
-        renderer.draw(params, canvas.width, canvas.height, performance.now() / 1000);
+        // Resizing clears the context, so only do it when another swatch used a different size.
+        if (renderer.canvas.width !== canvas.width) renderer.canvas.width = canvas.width;
+        if (renderer.canvas.height !== canvas.height) renderer.canvas.height = canvas.height;
+        renderer.draw(
+          { ...params, speed: hover?.drift ?? speed },
+          canvas.width,
+          canvas.height,
+          clock,
+          hover && tracker && warpFrame(hover, mix, tracker.pointer),
+        );
         ctx.drawImage(renderer.canvas, 0, 0);
       };
-      const resizeObserver = new ResizeObserver(paint);
+
+      const tick = (ms: number) => {
+        if (!hover || !tracker) return;
+        const dt = Math.min(0.1, Math.max(0, ms - last) / 1000);
+        last = ms;
+        mix = easeMix(mix, tracker.pointer, dt, hover.ease);
+        clock += dt * mix;
+        paint();
+        frame = mix > 0 ? requestAnimationFrame(tick) : 0;
+      };
+
+      const tracker = hover
+        ? trackPointer(canvas, () => {
+            if (frame) return;
+            last = performance.now();
+            frame = requestAnimationFrame(tick);
+          })
+        : undefined;
+
+      const resizeObserver = new ResizeObserver(() => {
+        fit();
+        paint();
+      });
       resizeObserver.observe(canvas);
       return () => {
+        cancelAnimationFrame(frame);
+        tracker?.stop();
         resizeObserver.disconnect();
         canvas.remove();
       };
@@ -171,7 +271,9 @@ export function DitherCamo({
     const gl = canvas.getContext("webgl", { antialias: false });
     if (!gl) return () => canvas.remove();
     const draw = createRenderer(gl, shaderFor(camo));
-    const render = (seconds: number) => draw(params, canvas.width, canvas.height, seconds);
+    const tracker = hover && trackPointer(canvas, () => {});
+    const render = (seconds: number) =>
+      draw(params, canvas.width, canvas.height, seconds, hover && tracker && warpFrame(hover, mix, tracker.pointer));
 
     const resizeObserver = new ResizeObserver(() => {
       fit();
@@ -181,7 +283,10 @@ export function DitherCamo({
 
     // Animate only while the canvas is on screen.
     let frame = 0;
+    let last = performance.now();
     const tick = (ms: number) => {
+      if (hover && tracker) mix = easeMix(mix, tracker.pointer, Math.min(0.1, Math.max(0, ms - last) / 1000), hover.ease);
+      last = ms;
       render(ms / 1000);
       frame = requestAnimationFrame(tick);
     };
@@ -195,10 +300,11 @@ export function DitherCamo({
       cancelAnimationFrame(frame);
       visibility.disconnect();
       resizeObserver.disconnect();
+      tracker?.stop();
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
     };
-  }, [camo, cell, zoom, fade, speed]);
+  }, [camo, cell, zoom, fade, speed, warp]);
 
   return <div ref={hostRef} aria-hidden className={cn("size-full", className)} />;
 }

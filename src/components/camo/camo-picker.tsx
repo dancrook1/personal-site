@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { FINAL_CAMO, camos, type CamoId, type SiteCamo } from "@/lib/camos";
 
 import { DitherCamo } from "./dither-camo";
+import { hoverWarp } from "./warp";
 
 type CamoPickerProps = {
   equipped: SiteCamo;
@@ -63,7 +64,7 @@ export function CamoPicker({ equipped, unlocked, onEquip }: CamoPickerProps) {
                 <span
                   className={`${tileSwatch} transition-transform duration-150 ease-out-quint motion-safe:group-hover/tile:-translate-y-0.5 motion-safe:group-active/tile:scale-95`}
                 >
-                  <DitherCamo camo={camo} cell={2} zoom={0.9} fade={0} speed={0} />
+                  <DitherCamo camo={camo} cell={2} zoom={0.9} fade={0} speed={0} warp={hoverWarp} />
                   <span
                     aria-hidden
                     className={`${tileOutline} ring-1 ring-white/10 transition-shadow duration-150 group-focus-visible/tile:ring-2 group-focus-visible/tile:ring-foreground group-data-checked/tile:ring-2 group-data-checked/tile:ring-tint`}
