@@ -8,6 +8,7 @@ import { camos, type CamoId, type ChallengeCamoId, type SiteCamo } from "@/lib/c
 import { CamoPicker } from "./camo-picker";
 import { DitherCamo } from "./dither-camo";
 import { UnlockToast } from "./unlock-toast";
+import { hoverWarp } from "./warp";
 
 const EquippedCamoContext = createContext<SiteCamo | null>(null);
 const UnlockCamoContext = createContext<((id: ChallengeCamoId) => void) | null>(null);
@@ -100,7 +101,7 @@ export function CamoShell({ nav, children }: { nav: ReactNode; children: ReactNo
     >
       <div className="absolute inset-x-0 top-0 -z-10 h-120">
         {/* Zoom 2 matches the design's header: Blue Tiger is 0.5 on its tile and 1 here. */}
-        <DitherCamo camo={equipped} zoom={2} />
+        <DitherCamo camo={equipped} zoom={2} warp={hoverWarp} />
         {"light" in equipped && (
           // Not in the design: keeps white header text readable on light camos.
           <div className="absolute inset-0 bg-linear-to-b from-transparent via-background/75 via-35% to-background/85" />
