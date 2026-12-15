@@ -6,6 +6,7 @@ import type { Camo, Hex } from "@/lib/camos";
 import { cn } from "@/lib/utils";
 
 import { ditherLabShader } from "./dither-lab-shader";
+import { goldShader } from "./gold-shader";
 
 type DitherCamoProps = {
   camo: Camo;
@@ -20,7 +21,9 @@ type DitherCamoProps = {
   className?: string;
 };
 
-const shaderMode = { tiger: 6, blob: 7 } as const satisfies Record<Camo["pattern"], number>;
+type Shader = "dither" | "gold";
+const shaderFor = (camo: Camo): Shader => (camo.pattern === "gold" ? "gold" : "dither");
+const shaderSource = { dither: ditherLabShader, gold: goldShader } as const satisfies Record<Shader, string>;
 
 const vertexShader = `attribute vec2 a_pos;void main(){gl_Position=vec4(a_pos,0.0,1.0);}`;
 
@@ -42,11 +45,11 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 
 type DrawParams = Required<Omit<DitherCamoProps, "className">>;
 
-/** Compiles the shader into `gl` and returns a function that draws one frame. */
-function createRenderer(gl: WebGLRenderingContext) {
+/** Compiles `shader` into `gl` and returns a function that draws one frame of a camo that uses it. */
+function createRenderer(gl: WebGLRenderingContext, shader: Shader) {
   const program = gl.createProgram();
   gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertexShader));
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, ditherLabShader));
+  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, shaderSource[shader]));
   gl.linkProgram(program);
   gl.useProgram(program);
 
@@ -58,49 +61,67 @@ function createRenderer(gl: WebGLRenderingContext) {
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
   const at = (name: string) => gl.getUniformLocation(program, name);
+  const float = (name: string, value: number) => gl.uniform1f(at(name), value);
+  const color = (name: string, hex: Hex) => gl.uniform3fv(at(name), hexToRgb(hex));
 
+  // WebGL starts uniforms at 0, not at the shader's @default, so every control gets set.
   return ({ camo, cell, zoom, fade, speed }: DrawParams, width: number, height: number, seconds: number) => {
     const dpr = window.devicePixelRatio || 1;
     gl.viewport(0, 0, width, height);
     gl.uniform2f(at("u_resolution"), width, height);
-    gl.uniform1f(at("u_cell"), cell * dpr);
-    gl.uniform1f(at("u_time"), seconds);
-    gl.uniform1f(at("u_mode"), shaderMode[camo.pattern]);
-    gl.uniform1f(at("u_seed"), camo.seed);
-    gl.uniform1f(at("u_scale"), camo.scale * zoom);
-    gl.uniform1f(at("u_fade"), fade);
-    gl.uniform1f(at("u_speed"), speed);
-    for (const [key, hex] of Object.entries(camo.palette)) {
-      gl.uniform3fv(at(`u_${key}`), hexToRgb(hex));
-    }
-    // WebGL starts uniforms at 0, not at the shader's @default, so blob camos set every control.
-    if (camo.pattern === "blob") {
-      const { detail, block, darkThreshold, levels } = camo.blob;
-      gl.uniform1f(at("u_detail"), detail);
-      gl.uniform1f(at("u_block"), block);
-      gl.uniform1f(at("u_cthr"), darkThreshold);
-      levels.forEach((level, i) => gl.uniform1f(at(`u_k${i}`), level));
+    float("u_cell", cell * dpr);
+    float("u_time", seconds);
+    float("u_seed", camo.seed);
+    float("u_fade", fade);
+    float("u_speed", speed);
+    color("u_bg", camo.palette.bg);
+
+    if (camo.pattern === "gold") {
+      // Header Experiment 20 Gold (fi1XN): a smooth sheen with little relief and no plate seams.
+      float("u_size", camo.scale * zoom * dpr);
+      float("u_relief", 0.2);
+      float("u_bands", 1.1);
+      float("u_sweep", 1.5);
+      float("u_brush", 0.08);
+      float("u_dither", 0);
+      float("u_panels", 0);
+      float("u_panel", 120 * dpr);
+      color("u_shadow", camo.palette.deep);
+      color("u_deep", camo.palette.mid);
+      color("u_gold", camo.palette.light);
+      color("u_shine", camo.palette.bright);
+    } else {
+      float("u_mode", camo.pattern === "tiger" ? 6 : 7);
+      float("u_scale", camo.scale * zoom);
+      for (const key of ["deep", "mid", "light", "bright"] as const) color(`u_${key}`, camo.palette[key]);
+      if (camo.pattern === "blob") {
+        const { detail, block, darkThreshold, levels } = camo.blob;
+        float("u_detail", detail);
+        float("u_block", block);
+        float("u_cthr", darkThreshold);
+        levels.forEach((level, i) => float(`u_k${i}`, level));
+      }
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }
 
 // Browsers cap live WebGL contexts at about 16 and drop the oldest past that.
-// Still swatches all render through this one offscreen context and copy the
+// Still swatches render through one offscreen context per shader and copy the
 // frame onto a plain 2D canvas, so only animated camos hold a context of their own.
-let shared: { canvas: HTMLCanvasElement; gl: WebGLRenderingContext; draw: ReturnType<typeof createRenderer> } | null = null;
+type SharedRenderer = { canvas: HTMLCanvasElement; gl: WebGLRenderingContext; draw: ReturnType<typeof createRenderer> };
+const shared: Partial<Record<Shader, SharedRenderer>> = {};
 
-function sharedRenderer() {
-  if (!shared || shared.gl.isContextLost()) {
-    const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl", { antialias: false });
-    if (!gl) return null;
-    shared = { canvas, gl, draw: createRenderer(gl) };
-  }
-  return shared;
+function sharedRenderer(shader: Shader) {
+  const existing = shared[shader];
+  if (existing && !existing.gl.isContextLost()) return existing;
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl", { antialias: false });
+  if (!gl) return null;
+  return (shared[shader] = { canvas, gl, draw: createRenderer(gl, shader) });
 }
 
-/** Renders the design's dither-lab shader into a canvas that fills its parent. */
+/** Renders a camo with the design's shader for it (dither-lab, or gold-camo for Gold) into a canvas that fills its parent. */
 export function DitherCamo({
   camo,
   cell = 3,
@@ -131,7 +152,7 @@ export function DitherCamo({
     if (speed === 0 || reducedMotion) {
       const ctx = canvas.getContext("2d");
       const paint = () => {
-        const renderer = sharedRenderer();
+        const renderer = sharedRenderer(shaderFor(camo));
         fit();
         if (!ctx || !renderer || canvas.width === 0 || canvas.height === 0) return;
         renderer.canvas.width = canvas.width;
@@ -149,7 +170,7 @@ export function DitherCamo({
 
     const gl = canvas.getContext("webgl", { antialias: false });
     if (!gl) return () => canvas.remove();
-    const draw = createRenderer(gl);
+    const draw = createRenderer(gl, shaderFor(camo));
     const render = (seconds: number) => draw(params, canvas.width, canvas.height, seconds);
 
     const resizeObserver = new ResizeObserver(() => {
