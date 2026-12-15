@@ -23,12 +23,21 @@ export type Camo = {
   tint: Hex;
   /** Has patches pale enough that header text needs a dark gradient behind it. */
   light?: boolean;
-} & ({ pattern: "tiger" } | { pattern: "blob"; blob: BlobParams });
+  /** Locks the camo until the visitor completes this. */
+  challenge?: Challenge;
+} & ({ pattern: "tiger" } | { pattern: "blob"; blob: BlobParams } | { pattern: "gold" });
+
+type Challenge = {
+  /** Shown under the locked tile. Keep it to two lines at 72px. */
+  task: string;
+  /** Shown on the unlock toast. */
+  done: string;
+};
 
 const ground = "#050506";
 
 /**
- * Unlocked camos, in the order of the design's Camo Set (MkH5x).
+ * Every camo, in the order of the design's Camo Set (MkH5x), with Gold last.
  * Tints for Blue Tiger, Red Tiger and Autumn come from the design. The others are
  * derived: the camo's signature colour mixed 40% towards white.
  */
@@ -94,6 +103,7 @@ export const camos = [
     scale: 0.5,
     palette: { bg: ground, deep: "#141d33", mid: "#1e2f55", light: "#34558a", bright: "#4f7fb5" },
     tint: "#8fa9d6",
+    challenge: { task: "Stay 30 seconds", done: "You browsed for 30 seconds." },
   },
   {
     id: "red-tiger",
@@ -103,6 +113,7 @@ export const camos = [
     scale: 0.5,
     palette: { bg: ground, deep: "#2a181b", mid: "#752c30", light: "#a83d3f", bright: "#cf5252" },
     tint: "#e58a86",
+    challenge: { task: "Reach the bottom", done: "You reached the bottom of the page." },
   },
   {
     id: "autumn",
@@ -113,13 +124,31 @@ export const camos = [
     palette: { bg: ground, deep: "#1d1c1c", mid: "#5c4631", light: "#b5622e", bright: "#a8972f" },
     blob: { detail: 0.35, block: 0, darkThreshold: 0.76, levels: [2, 4, 3, 1] },
     tint: "#d9a05b",
+    challenge: { task: "View every project", done: "You viewed every portfolio project." },
+  },
+  {
+    // Header Experiment 20 Gold (fi1XN). The palette runs shadow, deep gold, gold, shine.
+    id: "gold",
+    name: "Gold",
+    pattern: "gold",
+    seed: 4,
+    // Pixels per unit of zoom for the shader's pattern size: 900px across the header at zoom 2.
+    scale: 450,
+    palette: { bg: ground, deep: "#7d6620", mid: "#b0922f", light: "#dcc35f", bright: "#f7ebac" },
+    tint: "#eadb9f",
+    light: true,
+    challenge: { task: "Unlock every camo", done: "You unlocked every camo." },
   },
 ] as const satisfies readonly Camo[];
 
-export type UnlockedCamo = (typeof camos)[number];
-export type CamoId = UnlockedCamo["id"];
+export type SiteCamo = (typeof camos)[number];
+export type CamoId = SiteCamo["id"];
+export type LockedCamoId = Extract<SiteCamo, { challenge: Challenge }>["id"];
 
-export const DEFAULT_CAMO: CamoId = "blue-tiger";
+/** Unlocks by itself once every other locked camo is unlocked. */
+export const FINAL_CAMO = "gold" satisfies LockedCamoId;
 
-/** Locked tiles after the unlocked ones, enough to finish the picker's last row of 3. */
-export const LOCKED_CAMO_SLOTS = 1;
+/** Camos unlocked by something the visitor does on the page. */
+export type ChallengeCamoId = Exclude<LockedCamoId, typeof FINAL_CAMO>;
+
+export const starterCamoIds = camos.flatMap((camo) => ("challenge" in camo ? [] : [camo.id]));

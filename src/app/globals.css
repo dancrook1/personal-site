@@ -115,6 +115,10 @@
 
   --animate-fade-in: fade-in 260ms var(--ease-out-quint) both;
   --animate-rise: rise 260ms var(--ease-out-quint) both;
+  --animate-fade-out: fade-out 200ms var(--ease-out-quint) both;
+  --animate-leave: leave 200ms var(--ease-out-quint) both;
+  /* The unlock toast's timer bar. */
+  --animate-drain: drain 6s linear both;
 
   @keyframes fade-in {
     from {
@@ -125,6 +129,22 @@
     from {
       opacity: 0;
       translate: 0 6px;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes leave {
+    to {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+  @keyframes drain {
+    to {
+      scale: 0 1;
     }
   }
 }

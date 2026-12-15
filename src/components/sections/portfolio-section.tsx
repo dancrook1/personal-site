@@ -3,8 +3,9 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import Image, { type StaticImageData } from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { useUnlockCamo } from "@/components/camo/camo-shell";
 import { Section } from "@/components/section";
 import pcConfiguratorShot from "@/images/portfolio/pc-configurator.png";
 import dorkingCalculatorShot from "@/images/portfolio/self-store/dorking-calculator.png";
@@ -122,6 +123,9 @@ type ProjectId = (typeof projects)[number]["id"];
 export function PortfolioSection() {
   const [activeId, setActiveId] = useState<ProjectId>(projects[0].id);
   const activeIndex = projects.findIndex((project) => project.id === activeId);
+  // Viewing every project unlocks Autumn.
+  const unlock = useUnlockCamo();
+  const viewed = useRef(new Set<ProjectId>([projects[0].id]));
 
   return (
     <Section
@@ -138,7 +142,10 @@ export function PortfolioSection() {
         value={activeId}
         onValueChange={(value) => {
           const next = projects.find((project) => project.id === value);
-          if (next) setActiveId(next.id);
+          if (!next) return;
+          setActiveId(next.id);
+          viewed.current.add(next.id);
+          if (viewed.current.size === projects.length) unlock("autumn");
         }}
         className="flex flex-col gap-5"
       >
