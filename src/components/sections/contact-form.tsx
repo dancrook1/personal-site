@@ -130,11 +130,8 @@ export function ContactForm() {
         </Field>
       </div>
 
-      <div className="flex flex-col gap-1.5 border-t px-3.5 pt-3 pb-3.25">
-        <span id="contact-topic" className="font-mono text-caption text-faint">
-          Topic
-        </span>
-        <div role="radiogroup" aria-labelledby="contact-topic" className="flex flex-wrap gap-2 pt-1 pb-0.5">
+      <div className="border-t px-3.5 py-3">
+        <div role="radiogroup" aria-label="Topic" className="flex flex-wrap gap-2">
           {topics.map((topic) => (
             <label
               key={topic}
@@ -210,18 +207,13 @@ function Field({
   return (
     <div
       className={cn(
-        "group/field flex flex-col gap-1.5 px-3.5 pt-3 pb-3.25 -outline-offset-1 transition-colors duration-150 ease-out-quint",
+        "flex flex-col gap-1.5 px-3.5 py-3 -outline-offset-1 transition-colors duration-150 ease-out-quint",
         error ? "outline outline-destructive" : "focus-within:bg-tint/5 focus-within:outline focus-within:outline-tint",
         className,
       )}
     >
-      <label
-        htmlFor={id}
-        className={cn(
-          "font-mono text-caption transition-colors duration-150 ease-out-quint",
-          error ? "text-destructive" : "text-faint group-focus-within/field:text-tint",
-        )}
-      >
+      {/* The placeholder says what the field wants. The label stays for screen readers. */}
+      <label htmlFor={id} className="sr-only">
         {label}
       </label>
       {children}
