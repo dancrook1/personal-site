@@ -12,6 +12,20 @@
   "images": {
     "binding": "IMAGES"
   },
+  // The contact form sends through Cloudflare Email Routing. CONTACT_FROM must sit on a domain with
+  // Email Routing enabled, and CONTACT_TO must be a verified destination address on that account.
+  // The binding is pinned to these two addresses, so the form can never mail anyone else.
+  "send_email": [
+    {
+      "name": "CONTACT_EMAIL",
+      "destination_address": "danielpetercrook@gmail.com",
+      "allowed_sender_addresses": ["hello@dancrook.dev"]
+    }
+  ],
+  "vars": {
+    "CONTACT_FROM": "hello@dancrook.dev",
+    "CONTACT_TO": "danielpetercrook@gmail.com"
+  },
   "observability": {
     "enabled": true
   }

@@ -1,5 +1,6 @@
 import { CamoShell } from "@/components/camo/camo-shell";
 import { CompassNav } from "@/components/compass-nav";
+import { ContactSection } from "@/components/sections/contact-section";
 import { DoneSection } from "@/components/sections/done-section";
 import { NowSection } from "@/components/sections/now-section";
 import { PortfolioSection } from "@/components/sections/portfolio-section";
@@ -16,6 +17,7 @@ export default function Home() {
         <SkillsSection />
         <DoneSection />
         <PortfolioSection />
+        <ContactSection />
         <SiteFooter />
       </main>
     </CamoShell>
