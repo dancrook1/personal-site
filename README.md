@@ -8,7 +8,7 @@ Next.js 16 portfolio, deployed to Cloudflare Workers with [OpenNext](https://ope
 | ------------- | ---------------------------------------------------------------------------- |
 | `pnpm dev`    | Next dev server on http://localhost:3000, for editing.                       |
 | `pnpm start`  | Builds for Cloudflare and serves it locally in workerd via Wrangler (http://localhost:8787). Same runtime as the deployed site. |
-| `pnpm deploy` | Builds for Cloudflare and deploys the `personal-site-dev` Worker.            |
+| `pnpm deploy` | Builds for Cloudflare and deploys the `personal-site-dev` Worker to https://dancrook.dev. |
 | `pnpm cf-typegen` | Regenerates `cloudflare-env.d.ts` from `wrangler.jsonc`. Run it after changing bindings or vars. |
 
 Run `pnpm wrangler login` once before the first deploy.
