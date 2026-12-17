@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 
 import type { Camo, Hex } from "@/lib/camos";
-import { cn } from "@/lib/utils";
 
 import { ditherWarpShader, goldWarpShader, type HoverWarp, type WarpFrame } from "./warp";
 
@@ -19,8 +18,10 @@ type DitherCamoProps = {
   speed?: number;
   /** Warps the camo while the cursor is over it. Still camos animate only while it settles. */
   warp?: HoverWarp;
-  className?: string;
 };
+
+type DrawParams = Required<Omit<DitherCamoProps, "warp">>;
+type ParamsRef = { readonly current: DrawParams };
 
 type Shader = "dither" | "gold";
 const shaderFor = (camo: Camo): Shader => (camo.pattern === "gold" ? "gold" : "dither");
@@ -28,55 +29,80 @@ const shaderSource = { dither: ditherWarpShader, gold: goldWarpShader } as const
 
 const vertexShader = `attribute vec2 a_pos;void main(){gl_Position=vec4(a_pos,0.0,1.0);}`;
 
+/**
+ * Canvas pixels per CSS pixel. The dither shader's output only changes once per cell, so it renders
+ * one pixel per cell and the browser scales that up. Gold is a smooth sheen, so it renders every device pixel.
+ */
+function densityFor(shader: Shader, cell: number) {
+  return shader === "dither" ? 1 / cell : window.devicePixelRatio || 1;
+}
+
 function hexToRgb(hex: Hex): [number, number, number] {
   const n = Number.parseInt(hex.slice(1, 7), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-function compile(gl: WebGLRenderingContext, type: number, source: string) {
+function attachShader(gl: WebGLRenderingContext, program: WebGLProgram, type: number, source: string) {
   const shader = gl.createShader(type);
   if (!shader) throw new Error("Could not create shader");
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    throw new Error(gl.getShaderInfoLog(shader) ?? "Shader compile failed");
-  }
-  return shader;
+  gl.attachShader(program, shader);
 }
 
-type DrawParams = Required<Omit<DitherCamoProps, "className" | "warp">>;
-
-/** Compiles `shader` into `gl` and returns a function that draws one frame of a camo that uses it. */
+/**
+ * Starts compiling `shader` into `gl` and returns a function that draws one frame of a camo that uses it.
+ * The function returns false, and draws nothing, until the compile has finished.
+ */
 function createRenderer(gl: WebGLRenderingContext, shader: Shader) {
   const program = gl.createProgram();
-  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertexShader));
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, shaderSource[shader]));
+  attachShader(gl, program, gl.VERTEX_SHADER, vertexShader);
+  attachShader(gl, program, gl.FRAGMENT_SHADER, shaderSource[shader]);
   gl.linkProgram(program);
-  gl.useProgram(program);
+  // Where the browser has this, the compile runs off the main thread. Reading the link status
+  // before it finishes would block on it, so wait for COMPLETION_STATUS first.
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  let linked = false;
 
-  // One triangle that covers the viewport.
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const aPos = gl.getAttribLocation(program, "a_pos");
-  gl.enableVertexAttribArray(aPos);
-  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  const link = () => {
+    if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) return false;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const logs = (gl.getAttachedShaders(program) ?? []).map((attached) => gl.getShaderInfoLog(attached));
+      throw new Error([gl.getProgramInfoLog(program), ...logs].filter(Boolean).join("\n") || "Shader link failed");
+    }
+    gl.useProgram(program);
+    // One triangle that covers the viewport.
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(program, "a_pos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    return (linked = true);
+  };
 
-  const at = (name: string) => gl.getUniformLocation(program, name);
+  // Looked up once each. A frame sets about 25 of these.
+  const locations = new Map<string, WebGLUniformLocation | null>();
+  const at = (name: string) => {
+    if (!locations.has(name)) locations.set(name, gl.getUniformLocation(program, name));
+    return locations.get(name) ?? null;
+  };
   const float = (name: string, value: number) => gl.uniform1f(at(name), value);
   const color = (name: string, hex: Hex) => gl.uniform3fv(at(name), hexToRgb(hex));
 
   // WebGL starts uniforms at 0, not at the shader's @default, so every control gets set.
+  // `density` is canvas pixels per CSS pixel, which turns the CSS sizes into the shader's pixels.
   return (
     { camo, cell, zoom, fade, speed }: DrawParams,
     width: number,
     height: number,
+    density: number,
     seconds: number,
     warp?: WarpFrame,
-  ) => {
-    const dpr = window.devicePixelRatio || 1;
+  ): boolean => {
+    if (gl.isContextLost() || (!linked && !link())) return false;
     gl.viewport(0, 0, width, height);
     gl.uniform2f(at("u_resolution"), width, height);
-    float("u_cell", cell * dpr);
+    float("u_cell", cell * density);
     float("u_time", seconds);
     float("u_seed", camo.seed);
     float("u_fade", fade);
@@ -93,14 +119,14 @@ function createRenderer(gl: WebGLRenderingContext, shader: Shader) {
 
     if (camo.pattern === "gold") {
       // Header Experiment 20 Gold (fi1XN): a smooth sheen with little relief and no plate seams.
-      float("u_size", camo.scale * zoom * dpr);
+      float("u_size", camo.scale * zoom * density);
       float("u_relief", 0.2);
       float("u_bands", 1.1);
       float("u_sweep", 1.5);
       float("u_brush", 0.08);
       float("u_dither", 0);
       float("u_panels", 0);
-      float("u_panel", 120 * dpr);
+      float("u_panel", 120 * density);
       color("u_shadow", camo.palette.deep);
       color("u_deep", camo.palette.mid);
       color("u_gold", camo.palette.light);
@@ -118,6 +144,7 @@ function createRenderer(gl: WebGLRenderingContext, shader: Shader) {
       }
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return true;
   };
 }
 
@@ -181,130 +208,184 @@ const warpFrame = (warp: HoverWarp, mix: number, pointer: Pointer): WarpFrame =>
   mouse: pointer.mouse,
 });
 
+/** Seconds since the last frame, capped so a backgrounded tab does not jump on return. */
+const frameDelta = (ms: number, last: number) => Math.min(0.1, Math.max(0, ms - last) / 1000);
+
+/** A canvas in a DitherCamo: paints the latest params on demand, and removes itself on dispose. */
+type Surface = { repaint: () => void; dispose: () => void };
+
+/** Adds a canvas to `host` that covers it in whole cells and follows its size. `onResize` runs after each fit. */
+function mountCanvas(host: HTMLElement, shader: Shader, params: ParamsRef, onResize: () => void) {
+  const canvas = document.createElement("canvas");
+  canvas.className = "block";
+  if (shader === "dither") canvas.style.imageRendering = "pixelated";
+  host.append(canvas);
+
+  const resizeObserver = new ResizeObserver(() => {
+    const density = densityFor(shader, params.current.cell);
+    // Rounding up keeps every cell the same size on screen. The host clips the overhang.
+    const width = Math.ceil(host.clientWidth * density);
+    const height = Math.ceil(host.clientHeight * density);
+    // Setting a size clears the canvas, even when it matches.
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    canvas.style.width = `${width / density}px`;
+    canvas.style.height = `${height / density}px`;
+    onResize();
+  });
+  resizeObserver.observe(host);
+
+  const unmount = () => {
+    resizeObserver.disconnect();
+    canvas.remove();
+  };
+  return { canvas, unmount };
+}
+
+/**
+ * A still frame, drawn through the shared renderer. The clock only runs while hovered, scaled by the
+ * ease, so the frame left behind when the warp settles is the same one the next hover starts from.
+ */
+function stillSurface(host: HTMLElement, shader: Shader, params: ParamsRef, hover?: HoverWarp): Surface {
+  let clock = performance.now() / 1000;
+  let mix = 0;
+  let frame = 0;
+  let last = 0;
+  // A paint waiting on the shader compile.
+  let retry = 0;
+
+  const paint = () => {
+    cancelAnimationFrame(retry);
+    const renderer = sharedRenderer(shader);
+    const { width, height } = canvas;
+    if (!ctx || !renderer || width === 0 || height === 0) return;
+    // Grow only. Resizing reallocates the canvas, and swatches of every size take turns on it.
+    if (renderer.canvas.width < width) renderer.canvas.width = width;
+    if (renderer.canvas.height < height) renderer.canvas.height = height;
+    const drawn = renderer.draw(
+      { ...params.current, speed: hover?.drift ?? params.current.speed },
+      width,
+      height,
+      densityFor(shader, params.current.cell),
+      clock,
+      hover && tracker && warpFrame(hover, mix, tracker.pointer),
+    );
+    if (!drawn) {
+      retry = requestAnimationFrame(paint);
+      return;
+    }
+    // WebGL draws from the bottom left, so the frame sits at the bottom of the shared canvas.
+    ctx.drawImage(renderer.canvas, 0, renderer.canvas.height - height, width, height, 0, 0, width, height);
+  };
+
+  const { canvas, unmount } = mountCanvas(host, shader, params, paint);
+  const ctx = canvas.getContext("2d");
+
+  const tick = (ms: number) => {
+    if (!hover || !tracker) return;
+    const dt = frameDelta(ms, last);
+    last = ms;
+    mix = easeMix(mix, tracker.pointer, dt, hover.ease);
+    clock += dt * mix;
+    paint();
+    frame = mix > 0 ? requestAnimationFrame(tick) : 0;
+  };
+
+  const tracker = hover
+    ? trackPointer(canvas, () => {
+        if (frame) return;
+        last = performance.now();
+        frame = requestAnimationFrame(tick);
+      })
+    : undefined;
+
+  return {
+    repaint: paint,
+    dispose: () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(retry);
+      tracker?.stop();
+      unmount();
+    },
+  };
+}
+
+/** A drifting camo with a WebGL context of its own. It only draws while it is on screen. */
+function animatedSurface(host: HTMLElement, shader: Shader, params: ParamsRef, hover?: HoverWarp): Surface {
+  let mix = 0;
+  let frame = 0;
+  let last = performance.now();
+
+  const render = (seconds: number) => {
+    if (!draw) return;
+    const { width, height } = canvas;
+    const warp = hover && tracker && warpFrame(hover, mix, tracker.pointer);
+    draw(params.current, width, height, densityFor(shader, params.current.cell), seconds, warp);
+  };
+  const repaint = () => render(performance.now() / 1000);
+
+  const { canvas, unmount } = mountCanvas(host, shader, params, repaint);
+  const gl = canvas.getContext("webgl", { antialias: false });
+  const draw = gl && createRenderer(gl, shader);
+  const tracker = hover && trackPointer(canvas, () => {});
+
+  const tick = (ms: number) => {
+    if (hover && tracker) mix = easeMix(mix, tracker.pointer, frameDelta(ms, last), hover.ease);
+    last = ms;
+    render(ms / 1000);
+    frame = requestAnimationFrame(tick);
+  };
+  const visibility = new IntersectionObserver(([entry]) => {
+    cancelAnimationFrame(frame);
+    if (entry?.isIntersecting) frame = requestAnimationFrame(tick);
+  });
+  visibility.observe(canvas);
+
+  return {
+    repaint,
+    dispose: () => {
+      cancelAnimationFrame(frame);
+      visibility.disconnect();
+      tracker?.stop();
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      unmount();
+    },
+  };
+}
+
 /** Renders a camo with the design's shader for it (dither-lab, or gold-camo for Gold) into a canvas that fills its parent. */
-export function DitherCamo({
-  camo,
-  cell = 3,
-  zoom = 1,
-  fade = 1,
-  speed = 1,
-  warp,
-  className,
-}: DitherCamoProps) {
+export function DitherCamo({ camo, cell = 3, zoom = 1, fade = 1, speed = 1, warp }: DitherCamoProps) {
   const hostRef = useRef<HTMLDivElement>(null);
+  // The canvas reads its params from here on every paint, so a new camo repaints it rather than
+  // rebuilding it. Hydration swaps the server's camo for the visit's one, so that happens on every load.
+  const paramsRef = useRef<DrawParams>({ camo, cell, zoom, fade, speed });
+  const surfaceRef = useRef<Surface>(null);
+  const shader = shaderFor(camo);
+  const animated = speed > 0;
+
+  useEffect(() => {
+    paramsRef.current = { camo, cell, zoom, fade, speed };
+    surfaceRef.current?.repaint();
+  }, [camo, cell, zoom, fade, speed]);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const params = { camo, cell, zoom, fade, speed };
-    // Each run owns its canvas, so a cleanup never leaves a used canvas for the next run.
-    const canvas = document.createElement("canvas");
-    canvas.className = "block size-full";
-    host.append(canvas);
-
-    // Render at device resolution so cells stay crisp on high-DPI screens.
-    const fit = () => {
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.round(canvas.clientWidth * dpr);
-      canvas.height = Math.round(canvas.clientHeight * dpr);
-    };
-
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const hover = reducedMotion ? undefined : warp;
-    let mix = 0;
-
-    if (speed === 0 || reducedMotion) {
-      const ctx = canvas.getContext("2d");
-      // The clock only runs while hovered, scaled by the ease, so the frame left behind
-      // when the warp settles is the same still frame the next hover starts from.
-      let clock = performance.now() / 1000;
-      let frame = 0;
-      let last = 0;
-
-      const paint = () => {
-        const renderer = sharedRenderer(shaderFor(camo));
-        if (!ctx || !renderer || canvas.width === 0 || canvas.height === 0) return;
-        // Resizing clears the context, so only do it when another swatch used a different size.
-        if (renderer.canvas.width !== canvas.width) renderer.canvas.width = canvas.width;
-        if (renderer.canvas.height !== canvas.height) renderer.canvas.height = canvas.height;
-        renderer.draw(
-          { ...params, speed: hover?.drift ?? speed },
-          canvas.width,
-          canvas.height,
-          clock,
-          hover && tracker && warpFrame(hover, mix, tracker.pointer),
-        );
-        ctx.drawImage(renderer.canvas, 0, 0);
-      };
-
-      const tick = (ms: number) => {
-        if (!hover || !tracker) return;
-        const dt = Math.min(0.1, Math.max(0, ms - last) / 1000);
-        last = ms;
-        mix = easeMix(mix, tracker.pointer, dt, hover.ease);
-        clock += dt * mix;
-        paint();
-        frame = mix > 0 ? requestAnimationFrame(tick) : 0;
-      };
-
-      const tracker = hover
-        ? trackPointer(canvas, () => {
-            if (frame) return;
-            last = performance.now();
-            frame = requestAnimationFrame(tick);
-          })
-        : undefined;
-
-      const resizeObserver = new ResizeObserver(() => {
-        fit();
-        paint();
-      });
-      resizeObserver.observe(canvas);
-      return () => {
-        cancelAnimationFrame(frame);
-        tracker?.stop();
-        resizeObserver.disconnect();
-        canvas.remove();
-      };
-    }
-
-    const gl = canvas.getContext("webgl", { antialias: false });
-    if (!gl) return () => canvas.remove();
-    const draw = createRenderer(gl, shaderFor(camo));
-    const tracker = hover && trackPointer(canvas, () => {});
-    const render = (seconds: number) =>
-      draw(params, canvas.width, canvas.height, seconds, hover && tracker && warpFrame(hover, mix, tracker.pointer));
-
-    const resizeObserver = new ResizeObserver(() => {
-      fit();
-      render(performance.now() / 1000);
+    // A frame late, so compiling the shader stays out of hydration's long task.
+    const start = requestAnimationFrame(() => {
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const hover = reducedMotion ? undefined : warp;
+      surfaceRef.current =
+        animated && !reducedMotion
+          ? animatedSurface(host, shader, paramsRef, hover)
+          : stillSurface(host, shader, paramsRef, hover);
     });
-    resizeObserver.observe(canvas);
-
-    // Animate only while the canvas is on screen.
-    let frame = 0;
-    let last = performance.now();
-    const tick = (ms: number) => {
-      if (hover && tracker) mix = easeMix(mix, tracker.pointer, Math.min(0.1, Math.max(0, ms - last) / 1000), hover.ease);
-      last = ms;
-      render(ms / 1000);
-      frame = requestAnimationFrame(tick);
-    };
-    const visibility = new IntersectionObserver(([entry]) => {
-      cancelAnimationFrame(frame);
-      if (entry?.isIntersecting) frame = requestAnimationFrame(tick);
-    });
-    visibility.observe(canvas);
-
     return () => {
-      cancelAnimationFrame(frame);
-      visibility.disconnect();
-      resizeObserver.disconnect();
-      tracker?.stop();
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-      canvas.remove();
+      cancelAnimationFrame(start);
+      surfaceRef.current?.dispose();
+      surfaceRef.current = null;
     };
-  }, [camo, cell, zoom, fade, speed, warp]);
+  }, [shader, animated, warp]);
 
-  return <div ref={hostRef} aria-hidden className={cn("size-full", className)} />;
+  return <div ref={hostRef} aria-hidden className="size-full overflow-hidden" />;
 }

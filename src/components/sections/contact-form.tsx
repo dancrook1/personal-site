@@ -15,7 +15,6 @@ import {
   type ContactResult,
 } from "@/lib/contact";
 import { sendContact } from "@/lib/send-contact";
-import { cn } from "@/lib/utils";
 
 type FormState =
   | { status: "editing"; errors: ContactErrors; failed: boolean }
@@ -156,7 +155,7 @@ export function ContactForm() {
             clearError("message");
           }}
           {...describedBy("contact-message", errors.message)}
-          className={cn(controlClass, "h-36 resize-none")}
+          className={`${controlClass} h-36 resize-none`}
         />
         <p className="text-right font-mono text-caption text-faint tabular-nums">
           {messageLength} / {MESSAGE_MAX}
@@ -195,7 +194,7 @@ function Field({
   id,
   label,
   error,
-  className,
+  className = "",
   children,
 }: {
   id: string;
@@ -206,11 +205,9 @@ function Field({
 }) {
   return (
     <div
-      className={cn(
-        "flex flex-col gap-1.5 px-3.5 py-3 -outline-offset-1 transition-colors duration-150 ease-out-quint",
-        error ? "outline outline-destructive" : "focus-within:bg-tint/5 focus-within:outline focus-within:outline-tint",
-        className,
-      )}
+      className={`flex flex-col gap-1.5 px-3.5 py-3 -outline-offset-1 transition-colors duration-150 ease-out-quint ${
+        error ? "outline outline-destructive" : "focus-within:bg-tint/5 focus-within:outline focus-within:outline-tint"
+      } ${className}`}
     >
       {/* The placeholder says what the field wants. The label stays for screen readers. */}
       <label htmlFor={id} className="sr-only">
@@ -239,18 +236,16 @@ function SendButton({ pending }: { pending: boolean }) {
         Send message
         <ArrowUpRight
           aria-hidden
-          className={cn(
-            "size-3.5 transition duration-200 ease-out-quint group-hover/send:text-tint group-focus-visible/send:text-tint motion-safe:group-hover/send:translate-x-0.5 motion-safe:group-hover/send:-translate-y-0.5",
-            pending ? "text-tint" : "text-muted-foreground",
-          )}
+          className={`size-3.5 transition duration-200 ease-out-quint group-hover/send:text-tint group-focus-visible/send:text-tint motion-safe:group-hover/send:translate-x-0.5 motion-safe:group-hover/send:-translate-y-0.5 ${
+            pending ? "text-tint" : "text-muted-foreground"
+          }`}
         />
       </span>
       <span
         aria-hidden
-        className={cn(
-          "ruler group-hover/send:text-tint group-focus-visible/send:text-tint",
-          pending ? "text-tint motion-safe:animate-ruler-march" : "text-white/40",
-        )}
+        className={`ruler group-hover/send:text-tint group-focus-visible/send:text-tint ${
+          pending ? "text-tint motion-safe:animate-ruler-march" : "text-white/40"
+        }`}
       />
     </button>
   );

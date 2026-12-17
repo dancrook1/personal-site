@@ -1,9 +1,8 @@
 "use client";
 
-import { Tabs } from "@base-ui/react/tabs";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import Image, { type StaticImageData } from "next/image";
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 import { useUnlockCamo } from "@/components/camo/camo-shell";
 import { Section } from "@/components/section";
@@ -87,12 +86,39 @@ const projects = [
 
 type ProjectId = (typeof projects)[number]["id"];
 
+const tabId = (id: ProjectId) => `portfolio-tab-${id}`;
+const panelId = (id: ProjectId) => `portfolio-panel-${id}`;
+
+/** Arrow keys step through the tabs and wrap, Home and End jump to the ends. Selection follows focus. */
+const keySteps: Readonly<Record<string, (index: number) => number>> = {
+  ArrowLeft: (index) => (index - 1 + projects.length) % projects.length,
+  ArrowRight: (index) => (index + 1) % projects.length,
+  Home: () => 0,
+  End: () => projects.length - 1,
+};
+
 export function PortfolioSection() {
   const [activeId, setActiveId] = useState<ProjectId>(projects[0].id);
   const activeIndex = projects.findIndex((project) => project.id === activeId);
+  const active = projects[activeIndex] ?? projects[0];
   // Viewing every project unlocks Autumn.
   const unlock = useUnlockCamo();
   const viewed = useRef(new Set<ProjectId>([projects[0].id]));
+
+  const select = (id: ProjectId) => {
+    setActiveId(id);
+    viewed.current.add(id);
+    if (viewed.current.size === projects.length) unlock("autumn");
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const step = keySteps[event.key];
+    const next = step && projects[step(activeIndex)];
+    if (!next) return;
+    event.preventDefault();
+    select(next.id);
+    document.getElementById(tabId(next.id))?.focus();
+  };
 
   return (
     <Section
@@ -105,47 +131,54 @@ export function PortfolioSection() {
         </span>
       }
     >
-      <Tabs.Root
-        value={activeId}
-        onValueChange={(value) => {
-          const next = projects.find((project) => project.id === value);
-          if (!next) return;
-          setActiveId(next.id);
-          viewed.current.add(next.id);
-          if (viewed.current.size === projects.length) unlock("autumn");
-        }}
-        className="flex flex-col gap-5"
-      >
-        <Tabs.List activateOnFocus aria-label="Projects" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {projects.map((project) => (
-            <Tabs.Tab
-              key={project.id}
-              value={project.id}
-              // The design strokes the selected card at 2px inside, so the inset ring doubles the border without moving anything.
-              className="group flex flex-col gap-0.75 border border-white/10 bg-popover px-3 py-2.5 text-left transition duration-150 ease-out-quint not-data-active:hover:border-white/20 motion-safe:not-data-active:hover:-translate-y-px motion-safe:active:scale-98 focus-visible:outline-2 focus-visible:outline-offset-2 data-active:border-tint data-active:bg-tint/8 data-active:inset-ring data-active:inset-ring-tint"
-            >
-              <span className="text-label text-muted-foreground transition-colors group-hover:text-foreground group-data-active:font-medium group-data-active:text-foreground">
-                {project.name}
-              </span>
-              <span className="flex h-4 items-center justify-between gap-2">
-                <span className="truncate text-tiny text-faint transition-colors duration-150 group-data-active:text-tint">{project.kind}</span>
-                <span
-                  aria-hidden
-                  className="grid size-3.5 shrink-0 place-items-center bg-tint opacity-0 transition-[opacity,scale] duration-300 ease-spring group-data-active:opacity-100 motion-safe:scale-30 motion-safe:group-data-active:scale-100"
-                >
-                  <Check className="size-2.5 text-background" strokeWidth={3} />
+      <div className="flex flex-col gap-5">
+        <div role="tablist" aria-label="Projects" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {projects.map((project) => {
+            const selected = project.id === activeId;
+            return (
+              <button
+                key={project.id}
+                type="button"
+                role="tab"
+                id={tabId(project.id)}
+                aria-selected={selected}
+                aria-controls={panelId(project.id)}
+                // Roving focus: Tab lands on the selected project, the arrows move between them.
+                tabIndex={selected ? 0 : -1}
+                onClick={() => select(project.id)}
+                onKeyDown={onKeyDown}
+                // The design strokes the selected card at 2px inside, so the inset ring doubles the border without moving anything.
+                className="group flex flex-col gap-0.75 border border-white/10 bg-popover px-3 py-2.5 text-left transition duration-150 ease-out-quint not-aria-selected:hover:border-white/20 motion-safe:not-aria-selected:hover:-translate-y-px motion-safe:active:scale-98 focus-visible:outline-2 focus-visible:outline-offset-2 aria-selected:border-tint aria-selected:bg-tint/8 aria-selected:inset-ring aria-selected:inset-ring-tint"
+              >
+                <span className="text-label text-muted-foreground transition-colors group-hover:text-foreground group-aria-selected:font-medium group-aria-selected:text-foreground">
+                  {project.name}
                 </span>
-              </span>
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
+                <span className="flex h-4 items-center justify-between gap-2">
+                  <span className="truncate text-tiny text-faint transition-colors duration-150 group-aria-selected:text-tint">{project.kind}</span>
+                  <span
+                    aria-hidden
+                    className="grid size-3.5 shrink-0 place-items-center bg-tint opacity-0 transition-[opacity,scale] duration-300 ease-spring group-aria-selected:opacity-100 motion-safe:scale-30 motion-safe:group-aria-selected:scale-100"
+                  >
+                    <Check className="size-2.5 text-background" strokeWidth={3} />
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-        {projects.map((project) => (
-          <Tabs.Panel key={project.id} value={project.id} className="overflow-hidden border border-white/10 bg-popover">
-            <ProjectPreview project={project} />
-          </Tabs.Panel>
-        ))}
-      </Tabs.Root>
+        {/* Only the open project renders, and the key remounts it, so its entrance plays on every switch. */}
+        <div
+          key={active.id}
+          role="tabpanel"
+          id={panelId(active.id)}
+          aria-labelledby={tabId(active.id)}
+          tabIndex={0}
+          className="overflow-hidden border border-white/10 bg-popover"
+        >
+          <ProjectPreview project={active} />
+        </div>
+      </div>
     </Section>
   );
 }
@@ -153,7 +186,6 @@ export function PortfolioSection() {
 function ProjectPreview({ project }: { project: Project }) {
   return (
     <>
-      {/* Panels mount when their tab opens, so these play on every switch. */}
       <div className="relative aspect-8/5 animate-fade-in border-b border-white/10">
         <ProjectShots project={project} />
       </div>
