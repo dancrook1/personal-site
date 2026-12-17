@@ -32,42 +32,34 @@ const noSubscribe = () => () => {};
 const serverCamo = (): CamoId => "woodland";
 const camoById = (id: CamoId) => camos.find((camo) => camo.id === id) ?? camos[0];
 
-type KonamiInput = "up" | "down" | "left" | "right" | "b" | "a" | "tap";
+type Direction = "up" | "down" | "left" | "right";
 
-// Each step lists the inputs that count for it. Phones have no B or A, so a tap stands in for both.
-const konamiCode: readonly (readonly KonamiInput[])[] = [
-  ["up"], ["up"], ["down"], ["down"], ["left"], ["right"], ["left"], ["right"], ["b", "tap"], ["a", "tap"],
-];
+// The Konami code's arrows. B and A are left off, so typing the full code still unlocks, at the last arrow.
+const konamiCode: readonly Direction[] = ["up", "up", "down", "down", "left", "right", "left", "right"];
 
-const keyInputs = new Map<string, KonamiInput>([
+const keyInputs = new Map<string, Direction>([
   ["ArrowUp", "up"],
   ["ArrowDown", "down"],
   ["ArrowLeft", "left"],
   ["ArrowRight", "right"],
-  ["b", "b"],
-  ["B", "b"],
-  ["a", "a"],
-  ["A", "a"],
 ]);
 
-/** A finger that moves under 10px is a tap, and one that moves 30px or more is a swipe. Anything between counts for nothing. */
-function touchInput(dx: number, dy: number): KonamiInput | undefined {
-  const distance = Math.hypot(dx, dy);
-  if (distance < 10) return "tap";
-  if (distance < 30) return undefined;
+/** A finger that moves 30px or more is a swipe. Anything shorter counts for nothing. */
+function touchInput(dx: number, dy: number): Direction | undefined {
+  if (Math.hypot(dx, dy) < 30) return undefined;
   if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? "right" : "left";
   return dy > 0 ? "down" : "up";
 }
 
-/** Blue Tiger's challenge: the Konami code anywhere on the page, typed on a keyboard or swiped and tapped on a phone. */
+/** Blue Tiger's challenge: the Konami code's arrows anywhere on the page, typed on a keyboard or swiped on a phone. */
 function useKonamiCode(unlock: (id: ChallengeCamoId) => void) {
   useEffect(() => {
-    let recent: KonamiInput[] = [];
-    const enter = (input: KonamiInput | undefined) => {
-      // Anything outside the code starts it over.
-      recent = input ? [...recent, input].slice(-konamiCode.length) : [];
-      const entered = recent.length === konamiCode.length && konamiCode.every((step, i) => step.includes(recent[i]));
-      if (entered) unlock("blue-tiger");
+    let recent: Direction[] = [];
+    const enter = (input: Direction | undefined) => {
+      // Other keys and taps are ignored, so they never cost progress. A wrong arrow does.
+      if (!input) return;
+      recent = [...recent, input].slice(-konamiCode.length);
+      if (recent.length === konamiCode.length && konamiCode.every((step, i) => step === recent[i])) unlock("blue-tiger");
     };
 
     const onKeyDown = (event: KeyboardEvent) => enter(keyInputs.get(event.key));
