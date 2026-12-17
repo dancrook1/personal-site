@@ -42,7 +42,6 @@ type Project = {
 };
 
 // TODO(dan): check the blurbs and stacks. Only the PC Configurator copy comes from the design.
-// TODO(dan): screenshots for the Helpdesk, Dandroid and UES Backend, which still fall back to camo.
 const projects = [
   {
     id: "store",
@@ -67,34 +66,13 @@ const projects = [
     seed: 11,
   },
   {
-    id: "helpdesk",
-    name: "W2F Helpdesk",
-    kind: "Microsoft 365",
-    blurb:
-      "An in-house helpdesk that replaced the shared inbox. Mail arrives in Microsoft 365 mailboxes and becomes tickets the team can assign and follow up.",
-    domains: [],
-    stack: "Microsoft 365",
-    shots: [],
-    seed: 19,
-  },
-  {
-    id: "dandroid",
-    name: "Dandroid",
-    kind: "Teams bot",
-    blurb: "A bot in Teams that answers sales and stock questions straight from Odoo, so nobody has to open the ERP to check.",
-    domains: [],
-    stack: "Microsoft Teams · Odoo",
-    shots: [],
-    seed: 27,
-  },
-  {
     id: "self-store",
     name: "Dorking + Redhill",
     title: "Dorking & Redhill Self Store",
     kind: "Storage sites",
     domains: ["dorkingselfstore.co.uk", "redhillselfstore.co.uk"],
     blurb:
-      "Two storage sites in Surrey on one codebase. Both pull unit sizes, prices and free units live from the UES backend, and each has its own catalogue and local area pages.",
+      "Two storage sites in Surrey on one codebase. Both pull unit sizes, prices and free units live from their booking backend, and each has its own catalogue and local area pages.",
     stack: "Next.js 16",
     shots: [
       { src: dorkingHomeShot, caption: "Dorking · Home" },
@@ -104,17 +82,6 @@ const projects = [
       { src: dorkingCalculatorShot, caption: "Dorking · Size calculator" },
     ],
     seed: 35,
-  },
-  {
-    id: "ues-backend",
-    name: "UES Backend",
-    kind: "Bookings + payments",
-    blurb:
-      "The management backend behind both storage sites. Units, customers and online booking, with card payments and direct debits kept separate for each company.",
-    domains: [],
-    stack: "Next.js 16 · Supabase · Stripe · GoCardless",
-    shots: [],
-    seed: 47,
   },
 ] as const satisfies readonly Project[];
 
@@ -149,7 +116,7 @@ export function PortfolioSection() {
         }}
         className="flex flex-col gap-5"
       >
-        <Tabs.List activateOnFocus aria-label="Projects" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Tabs.List activateOnFocus aria-label="Projects" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {projects.map((project) => (
             <Tabs.Tab
               key={project.id}
