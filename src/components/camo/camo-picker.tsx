@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon, ChevronDownIcon, LockIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { FINAL_CAMO, camos, type CamoId, type SiteCamo } from "@/lib/camos";
 
@@ -29,6 +29,11 @@ export function CamoPicker({ equipped, unlocked, onEquip }: CamoPickerProps) {
   // Tiles only exist while the popup is open, so each opening plays their rise and a closed picker holds no canvases.
   const [open, setOpen] = useState(false);
   const popupRef = useRef<HTMLDivElement>(null);
+
+  // popovertarget works before hydration, so a tap that early opens the popup with no one listening.
+  useEffect(() => {
+    if (popupRef.current?.matches(":popover-open")) setOpen(true);
+  }, []);
 
   return (
     <>

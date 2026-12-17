@@ -90,7 +90,7 @@ const tabId = (id: ProjectId) => `portfolio-tab-${id}`;
 const panelId = (id: ProjectId) => `portfolio-panel-${id}`;
 
 /** Arrow keys step through the tabs and wrap, Home and End jump to the ends. Selection follows focus. */
-const keySteps: Readonly<Record<string, (index: number) => number>> = {
+const keySteps: Readonly<Partial<Record<string, (index: number) => number>>> = {
   ArrowLeft: (index) => (index - 1 + projects.length) % projects.length,
   ArrowRight: (index) => (index + 1) % projects.length,
   Home: () => 0,

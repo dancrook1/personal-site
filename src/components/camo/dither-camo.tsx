@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 import type { Camo, Hex } from "@/lib/camos";
 
@@ -21,7 +21,7 @@ type DitherCamoProps = {
 };
 
 type DrawParams = Required<Omit<DitherCamoProps, "warp">>;
-type ParamsRef = { readonly current: DrawParams };
+type ParamsRef = RefObject<DrawParams>;
 
 type Shader = "dither" | "gold";
 const shaderFor = (camo: Camo): Shader => (camo.pattern === "gold" ? "gold" : "dither");
@@ -55,13 +55,13 @@ function attachShader(gl: WebGLRenderingContext, program: WebGLProgram, type: nu
  * The function returns false, and draws nothing, until the compile has finished.
  */
 function createRenderer(gl: WebGLRenderingContext, shader: Shader) {
+  // Where the browser has this, the compile runs off the main thread. Reading the link status
+  // before it finishes would block on it, so wait for COMPLETION_STATUS first.
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
   const program = gl.createProgram();
   attachShader(gl, program, gl.VERTEX_SHADER, vertexShader);
   attachShader(gl, program, gl.FRAGMENT_SHADER, shaderSource[shader]);
   gl.linkProgram(program);
-  // Where the browser has this, the compile runs off the main thread. Reading the link status
-  // before it finishes would block on it, so wait for COMPLETION_STATUS first.
-  const parallel = gl.getExtension("KHR_parallel_shader_compile");
   let linked = false;
 
   const link = () => {
@@ -208,11 +208,20 @@ const warpFrame = (warp: HoverWarp, mix: number, pointer: Pointer): WarpFrame =>
   mouse: pointer.mouse,
 });
 
+/**
+ * False once the params hold a camo for the other shader. That surface is on its way out, waiting for its
+ * replacement to compile, so it keeps its last frame rather than draw the new camo with the wrong program.
+ */
+const drawsWith = (shader: Shader, params: ParamsRef) => shaderFor(params.current.camo) === shader;
+
 /** Seconds since the last frame, capped so a backgrounded tab does not jump on return. */
 const frameDelta = (ms: number, last: number) => Math.min(0.1, Math.max(0, ms - last) / 1000);
 
-/** A canvas in a DitherCamo: paints the latest params on demand, and removes itself on dispose. */
-type Surface = { repaint: () => void; dispose: () => void };
+/**
+ * A canvas in a DitherCamo. It paints the latest params on demand and removes itself on dispose.
+ * `drawn` turns true, and `onFirstDraw` runs, once a frame has reached the screen.
+ */
+type Surface = { repaint: () => void; dispose: () => void; readonly drawn: boolean };
 
 /** Adds a canvas to `host` that covers it in whole cells and follows its size. `onResize` runs after each fit. */
 function mountCanvas(host: HTMLElement, shader: Shader, params: ParamsRef, onResize: () => void) {
@@ -246,7 +255,14 @@ function mountCanvas(host: HTMLElement, shader: Shader, params: ParamsRef, onRes
  * A still frame, drawn through the shared renderer. The clock only runs while hovered, scaled by the
  * ease, so the frame left behind when the warp settles is the same one the next hover starts from.
  */
-function stillSurface(host: HTMLElement, shader: Shader, params: ParamsRef, hover?: HoverWarp): Surface {
+function stillSurface(
+  host: HTMLElement,
+  shader: Shader,
+  params: ParamsRef,
+  onFirstDraw: () => void,
+  hover?: HoverWarp,
+): Surface {
+  let drawn = false;
   let clock = performance.now() / 1000;
   let mix = 0;
   let frame = 0;
@@ -258,11 +274,11 @@ function stillSurface(host: HTMLElement, shader: Shader, params: ParamsRef, hove
     cancelAnimationFrame(retry);
     const renderer = sharedRenderer(shader);
     const { width, height } = canvas;
-    if (!ctx || !renderer || width === 0 || height === 0) return;
+    if (!ctx || !renderer || width === 0 || height === 0 || !drawsWith(shader, params)) return;
     // Grow only. Resizing reallocates the canvas, and swatches of every size take turns on it.
     if (renderer.canvas.width < width) renderer.canvas.width = width;
     if (renderer.canvas.height < height) renderer.canvas.height = height;
-    const drawn = renderer.draw(
+    const rendered = renderer.draw(
       { ...params.current, speed: hover?.drift ?? params.current.speed },
       width,
       height,
@@ -270,12 +286,16 @@ function stillSurface(host: HTMLElement, shader: Shader, params: ParamsRef, hove
       clock,
       hover && tracker && warpFrame(hover, mix, tracker.pointer),
     );
-    if (!drawn) {
+    if (!rendered) {
       retry = requestAnimationFrame(paint);
       return;
     }
     // WebGL draws from the bottom left, so the frame sits at the bottom of the shared canvas.
     ctx.drawImage(renderer.canvas, 0, renderer.canvas.height - height, width, height, 0, 0, width, height);
+    if (!drawn) {
+      drawn = true;
+      onFirstDraw();
+    }
   };
 
   const { canvas, unmount } = mountCanvas(host, shader, params, paint);
@@ -301,6 +321,9 @@ function stillSurface(host: HTMLElement, shader: Shader, params: ParamsRef, hove
 
   return {
     repaint: paint,
+    get drawn() {
+      return drawn;
+    },
     dispose: () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(retry);
@@ -311,16 +334,26 @@ function stillSurface(host: HTMLElement, shader: Shader, params: ParamsRef, hove
 }
 
 /** A drifting camo with a WebGL context of its own. It only draws while it is on screen. */
-function animatedSurface(host: HTMLElement, shader: Shader, params: ParamsRef, hover?: HoverWarp): Surface {
+function animatedSurface(
+  host: HTMLElement,
+  shader: Shader,
+  params: ParamsRef,
+  onFirstDraw: () => void,
+  hover?: HoverWarp,
+): Surface {
+  let drawn = false;
   let mix = 0;
   let frame = 0;
   let last = performance.now();
 
   const render = (seconds: number) => {
-    if (!draw) return;
+    if (!draw || !drawsWith(shader, params)) return;
     const { width, height } = canvas;
     const warp = hover && tracker && warpFrame(hover, mix, tracker.pointer);
-    draw(params.current, width, height, densityFor(shader, params.current.cell), seconds, warp);
+    if (draw(params.current, width, height, densityFor(shader, params.current.cell), seconds, warp) && !drawn) {
+      drawn = true;
+      onFirstDraw();
+    }
   };
   const repaint = () => render(performance.now() / 1000);
 
@@ -343,6 +376,9 @@ function animatedSurface(host: HTMLElement, shader: Shader, params: ParamsRef, h
 
   return {
     repaint,
+    get drawn() {
+      return drawn;
+    },
     dispose: () => {
       cancelAnimationFrame(frame);
       visibility.disconnect();
@@ -360,6 +396,8 @@ export function DitherCamo({ camo, cell = 3, zoom = 1, fade = 1, speed = 1, warp
   // rebuilding it. Hydration swaps the server's camo for the visit's one, so that happens on every load.
   const paramsRef = useRef<DrawParams>({ camo, cell, zoom, fade, speed });
   const surfaceRef = useRef<Surface>(null);
+  // The surface on screen while its replacement compiles, so a new shader never flashes the page through.
+  const outgoingRef = useRef<Surface>(null);
   const shader = shaderFor(camo);
   const animated = speed > 0;
 
@@ -368,6 +406,7 @@ export function DitherCamo({ camo, cell = 3, zoom = 1, fade = 1, speed = 1, warp
     surfaceRef.current?.repaint();
   }, [camo, cell, zoom, fade, speed]);
 
+  // `cell` sets the canvas resolution, so a new one rebuilds rather than repaints.
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -375,17 +414,32 @@ export function DitherCamo({ camo, cell = 3, zoom = 1, fade = 1, speed = 1, warp
     const start = requestAnimationFrame(() => {
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const hover = reducedMotion ? undefined : warp;
+      const retireOutgoing = () => {
+        outgoingRef.current?.dispose();
+        outgoingRef.current = null;
+      };
       surfaceRef.current =
         animated && !reducedMotion
-          ? animatedSurface(host, shader, paramsRef, hover)
-          : stillSurface(host, shader, paramsRef, hover);
+          ? animatedSurface(host, shader, paramsRef, retireOutgoing, hover)
+          : stillSurface(host, shader, paramsRef, retireOutgoing, hover);
     });
     return () => {
       cancelAnimationFrame(start);
-      surfaceRef.current?.dispose();
+      const surface = surfaceRef.current;
       surfaceRef.current = null;
+      if (!surface) return;
+      if (!surface.drawn) {
+        surface.dispose();
+        return;
+      }
+      // Stays up until the next surface draws. Its canvas sits first in the host, so the new one waits below it, clipped.
+      outgoingRef.current?.dispose();
+      outgoingRef.current = surface;
     };
-  }, [shader, animated, warp]);
+  }, [shader, animated, cell, warp]);
+
+  // Declared after the effect above, so on unmount this cleanup runs after it and takes the surface it handed over.
+  useEffect(() => () => outgoingRef.current?.dispose(), []);
 
   return <div ref={hostRef} aria-hidden className="size-full overflow-hidden" />;
 }
