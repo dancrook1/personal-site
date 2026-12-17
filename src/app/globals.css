@@ -59,7 +59,7 @@
   --background: #050506;
   --foreground: #eceef2;
   --muted-foreground: #a3a8b3;
-  /* The design has #6b7180. This is the nearest shade that clears 4.5:1 on the page and the popover. */
+  /* The darkest shade that clears 4.5:1 on the page and the popover. */
   --faint: #757b8b;
   /* Camo tint. The camo picker swaps this per camo. */
   --tint: #8fa9d6;
