@@ -63,12 +63,13 @@ export function CompassNav() {
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState<number | null>(null);
   const [solid, setSolid] = useState(false);
-  // Jumping to every section unlocks Red Tiger: a full 360 on the compass.
   const unlock = useUnlockCamo();
-  const jumped = useRef(new Set<number>());
 
   useEffect(() => {
     let frame = 0;
+    // Red Tiger's challenge, a full 360: the compass reaches the last bearing, then comes back round to the first.
+    // Scrolling and jumping both count, since a jump scrolls the page too.
+    let reachedEnd = false;
     const update = () => {
       frame = 0;
       const bearing = bearingFor(window.scrollY, sectionAnchors());
@@ -76,7 +77,10 @@ export function CompassNav() {
       if (tapeRef.current) {
         tapeRef.current.style.transform = `translateX(${tapeOffset(bearing, navRef.current?.clientWidth)}px)`;
       }
-      setActive(Math.round(bearing));
+      const index = Math.round(bearing);
+      if (index === count - 1) reachedEnd = true;
+      else if (index === 0 && reachedEnd) unlock("red-tiger");
+      setActive(index);
       setSolid(window.scrollY + STRIP_BOTTOM > CAMO_HEIGHT);
     };
     const schedule = () => {
@@ -90,12 +94,10 @@ export function CompassNav() {
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, []);
+  }, [unlock]);
 
   const jumpTo = (index: number) => (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
-    jumped.current.add(index);
-    if (jumped.current.size === count) unlock("red-tiger");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({
       top: sectionAnchors()[index] ?? 0,
