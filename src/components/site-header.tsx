@@ -28,7 +28,10 @@ export function SiteHeader() {
           ))}
         </ul>
       </div>
-      <p className="font-mono text-label leading-relaxed text-tint">{site.role}</p>
+      <p className="font-mono text-label leading-relaxed text-tint">
+        {/* The plate keeps the tint readable where it lands on a camo patch of its own hue. Each wrapped line gets its own. */}
+        <span className="-ml-1.5 box-decoration-clone bg-background/80 px-1.5 py-0.5">{site.role}</span>
+      </p>
       <div className="flex flex-col gap-2.5 pt-7 text-body">
         <p>Hi, I&apos;m Dan. Web developer, gamer and problem solver.</p>
         <p className="text-muted-foreground">
