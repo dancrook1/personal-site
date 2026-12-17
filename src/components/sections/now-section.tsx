@@ -1,5 +1,4 @@
 import { Section } from "@/components/section";
-import { cn } from "@/lib/utils";
 
 type Role = {
   name: string;
@@ -31,16 +30,13 @@ const roles: readonly Role[] = [
 
 export function NowSection() {
   return (
-    <Section id="now" heading="Now" className="gap-6.5">
+    <Section id="now" heading="Now" gap="gap-6.5">
       {roles.map((role) => (
         <article key={role.name} className="flex gap-4">
           <div className="pt-2">
             <span
               aria-hidden
-              className={cn(
-                "block size-2.25",
-                role.current ? "bg-tint" : "border border-faint",
-              )}
+              className={`block size-2.25 ${role.current ? "bg-tint" : "border border-faint"}`}
             />
           </div>
           <div className="flex flex-1 flex-col gap-1.5">

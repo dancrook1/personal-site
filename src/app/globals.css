@@ -1,9 +1,4 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-
-/* The site is dark only. <html> always carries .dark so shadcn's dark: styles apply. */
-@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -64,7 +59,8 @@
   --background: #050506;
   --foreground: #eceef2;
   --muted-foreground: #a3a8b3;
-  --faint: #6b7180;
+  /* The darkest shade that clears 4.5:1 on the page and the popover. */
+  --faint: #757b8b;
   /* Camo tint. The camo picker swaps this per camo. */
   --tint: #8fa9d6;
   --disabled: #4a4e59;
@@ -122,6 +118,8 @@
   --animate-rise: rise 260ms var(--ease-out-quint) both;
   --animate-fade-out: fade-out 200ms var(--ease-out-quint) both;
   --animate-leave: leave 200ms var(--ease-out-quint) both;
+  /* The camo picker's popup, coming out of its button. --pop-y is the side it comes from. */
+  --animate-pop: pop 100ms var(--ease-out-quint) both;
   /* The unlock toast's timer bar. */
   --animate-drain: drain 6s linear both;
   /* The ruler under a button that is waiting on the server. */
@@ -147,6 +145,13 @@
     to {
       opacity: 0;
       translate: 0 -6px;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.95;
+      translate: 0 var(--pop-y, -8px);
     }
   }
   @keyframes drain {
@@ -197,4 +202,14 @@
     6px 3px;
   background-repeat: repeat-x;
   transition: color 150ms var(--ease-out-quint);
+}
+
+/*
+  The compass tape's fixed ticks, one 120px bearing per tile: a 6px major tick at 0 and a 3px minor
+  tick every 12px, skipping 60px where CompassNav draws the live centre tick. One background instead
+  of nine spans per bearing.
+*/
+@utility compass-ticks {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='6'%3E%3Cpath d='M0 0h1v6H0z' fill='%23fff' fill-opacity='.28'/%3E%3Cpath d='M12 0h1v3h-1zM24 0h1v3h-1zM36 0h1v3h-1zM48 0h1v3h-1zM72 0h1v3h-1zM84 0h1v3h-1zM96 0h1v3h-1zM108 0h1v3h-1z' fill='%23fff' fill-opacity='.16'/%3E%3C/svg%3E")
+    repeat-x 0 0 / 120px 6px;
 }

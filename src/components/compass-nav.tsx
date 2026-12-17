@@ -4,12 +4,9 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { useUnlockCamo } from "@/components/camo/camo-shell";
 import { sections } from "@/lib/sections";
-import { cn } from "@/lib/utils";
 
 /** Distance between two bearings on the tape, in px. */
 const BEARING = 120;
-/** Ticks per bearing, 12px apart. */
-const TICKS = 10;
 /** Design width of the strip, used until the real width is measured. */
 const STRIP_WIDTH = 600;
 /** Where a section's top lands when you jump to it: below the 16px offset and 48px strip. */
@@ -53,7 +50,14 @@ function bearingFor(scrollY: number, anchors: number[]) {
 const tapeOffset = (bearing: number, stripWidth = STRIP_WIDTH) =>
   stripWidth / 2 - (bearing + 3) * BEARING - BEARING / 2;
 
-export function CompassNav({ className }: { className?: string }) {
+/** How loud a bearing's label is: the one under the marker, then the hovered one, then its neighbours. */
+function labelTone(distance: number, hovered: boolean) {
+  if (distance === 0) return "font-medium text-foreground";
+  if (hovered) return "text-foreground";
+  return distance === 1 ? "text-muted-foreground" : "text-faint";
+}
+
+export function CompassNav() {
   const navRef = useRef<HTMLElement>(null);
   const tapeRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -103,15 +107,11 @@ export function CompassNav({ className }: { className?: string }) {
     <nav
       ref={navRef}
       aria-label="Sections"
-      className={cn(
-        "relative h-12 w-full max-w-150 overflow-hidden rounded-lg transition-colors duration-200",
-        solid ? "bg-hud/95" : "bg-hud/76",
-        className,
-      )}
+      className={`relative h-12 w-full max-w-150 overflow-hidden rounded-lg transition-colors duration-200 ${solid ? "bg-hud/95" : "bg-hud/76"}`}
     >
       <div
         ref={tapeRef}
-        className="absolute inset-y-0 left-0 flex will-change-transform"
+        className="compass-ticks absolute inset-y-0 left-0 flex will-change-transform"
         style={{ transform: `translateX(${tapeOffset(0)}px)` }}
       >
         {slots.map((k) => {
@@ -127,22 +127,12 @@ export function CompassNav({ className }: { className?: string }) {
 
           return (
             <div key={k} className="relative h-12 shrink-0" style={{ width: BEARING }}>
-              {Array.from({ length: TICKS }, (_, t) => (
-                <span
-                  key={t}
-                  aria-hidden
-                  className={cn(
-                    "absolute top-0 w-px",
-                    t === 0 && "h-1.5 bg-white/28",
-                    // The hovered bearing's tick reaches down towards its label.
-                    t === TICKS / 2 && "transition-[height,background-color] duration-200 ease-out-quint",
-                    t === TICKS / 2 && (isHovered ? "h-3.5" : "h-2.75"),
-                    t === TICKS / 2 && (isActive || isHovered ? "bg-tint" : "bg-white/55"),
-                    t !== 0 && t !== TICKS / 2 && "h-0.75 bg-white/16",
-                  )}
-                  style={{ left: t * (BEARING / TICKS) }}
-                />
-              ))}
+              {/* The bearing's own tick reaches down towards its label on hover. The rest come from compass-ticks. */}
+              <span
+                aria-hidden
+                className={`absolute top-0 left-15 w-px transition-[height,background-color] duration-200 ease-out-quint ${isHovered ? "h-3.5" : "h-2.75"} ${isActive || isHovered ? "bg-tint" : "bg-white/55"}`}
+              />
+              {/* Fills the whole bearing so the tap target is 120 by 48. */}
               <a
                 href={`#${id}`}
                 onClick={jumpTo(index)}
@@ -151,12 +141,7 @@ export function CompassNav({ className }: { className?: string }) {
                 aria-current={isActive && isPrimary ? "location" : undefined}
                 aria-hidden={isPrimary ? undefined : true}
                 tabIndex={isPrimary ? undefined : -1}
-                className={cn(
-                  "absolute inset-x-2.5 top-5 text-center text-label outline-none transition-colors duration-150 ease-out-quint",
-                  "focus-visible:text-foreground focus-visible:underline",
-                  isActive && "font-medium text-foreground",
-                  !isActive && (isHovered ? "text-foreground" : distance === 1 ? "text-muted-foreground" : "text-faint"),
-                )}
+                className={`absolute inset-0 pt-5 text-center text-label outline-none transition-colors duration-150 ease-out-quint focus-visible:text-foreground focus-visible:underline ${labelTone(distance, isHovered)}`}
               >
                 {label}
               </a>

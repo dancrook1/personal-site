@@ -134,7 +134,9 @@ export function CamoShell({ nav, children }: { nav: ReactNode; children: ReactNo
 
         <div className="fixed inset-x-0 top-4 z-50 flex justify-center px-5">
           {nav}
-          <div className="absolute top-2.25 right-5">
+          {/* Beside the strip from lg up. Narrower, the 600px strip runs under it, so it moves to the bottom, within thumb reach.
+              CamoPicker pins its popup to this spot: move one and move the other. */}
+          <div className="fixed right-5 bottom-5 lg:absolute lg:top-2.25 lg:bottom-auto">
             <CamoPicker equipped={equipped} unlocked={unlocked} onEquip={setChosenId} />
           </div>
         </div>
