@@ -6,6 +6,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import { useUnlockCamo } from "@/components/camo/camo-shell";
 import { Section } from "@/components/section";
+import nudgeShot from "@/images/portfolio/nudge.png";
 import pcConfiguratorOdooShot from "@/images/portfolio/pc-configurator-odoo.png";
 import pcConfiguratorShot from "@/images/portfolio/pc-configurator.png";
 import dorkingCalculatorShot from "@/images/portfolio/self-store/dorking-calculator.png";
@@ -36,7 +37,7 @@ type Project = {
   title?: string;
   /** The short line under the name on the card. */
   kind: string;
-  /** Bare domains. Internal tools have none. */
+  /** Bare domains, or a domain and path. Internal tools have none. */
   domains: readonly string[];
   blurb: string;
   stack: string;
@@ -96,6 +97,17 @@ const projects = [
     ],
     seed: 35,
   },
+  {
+    id: "nudge",
+    name: "Nudge",
+    kind: "macOS app",
+    domains: ["github.com/dancrook1/nudge"],
+    blurb:
+      "A small task app I built for myself to run my day. Type \"renew the domain fri 10am\" and it reminds me on Friday at 10. My coding agents add to the list too, over a local MCP server. No account, and nothing leaves the Mac.",
+    stack: "Rust · GPUI · SQLite · MCP",
+    shots: [{ src: nudgeShot, caption: "Nudge landing page" }],
+    seed: 19,
+  },
 ] as const satisfies readonly Project[];
 
 type ProjectId = (typeof projects)[number]["id"];
@@ -146,7 +158,7 @@ export function PortfolioSection() {
       }
     >
       <div className="flex flex-col gap-5">
-        <div role="tablist" aria-label="Projects" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div role="tablist" aria-label="Projects" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {projects.map((project) => {
             const selected = project.id === activeId;
             return (
