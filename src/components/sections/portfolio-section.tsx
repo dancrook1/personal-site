@@ -6,12 +6,17 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import { useUnlockCamo } from "@/components/camo/camo-shell";
 import { Section } from "@/components/section";
+import pcConfiguratorOdooShot from "@/images/portfolio/pc-configurator-odoo.png";
 import pcConfiguratorShot from "@/images/portfolio/pc-configurator.png";
 import dorkingCalculatorShot from "@/images/portfolio/self-store/dorking-calculator.png";
 import dorkingHomeShot from "@/images/portfolio/self-store/dorking-home.png";
 import dorkingPricingShot from "@/images/portfolio/self-store/dorking-pricing.png";
 import redhillHomeShot from "@/images/portfolio/self-store/redhill-home.png";
 import redhillLocalShot from "@/images/portfolio/self-store/redhill-local.png";
+import monolithChambersShot from "@/images/portfolio/store/monolith-chambers.png";
+import monolithHeroShot from "@/images/portfolio/store/monolith-hero.png";
+import vespaBuildListShot from "@/images/portfolio/store/vespa-build-list.png";
+import vespaHeroShot from "@/images/portfolio/store/vespa-hero.png";
 import storeShot from "@/images/portfolio/wired2fire-store.png";
 
 import { CamoFill } from "./camo-fill";
@@ -50,7 +55,13 @@ const projects = [
     blurb:
       "The storefront, rebuilt off WooCommerce as a Next.js monorepo. Odoo owns the products, stock and orders, and the site reads them from its own cache so pages stay fast.",
     stack: "Next.js 15 · Supabase · Odoo",
-    shots: [{ src: storeShot, caption: "Wired2Fire Store homepage" }],
+    shots: [
+      { src: storeShot, caption: "Wired2Fire Store homepage" },
+      { src: vespaHeroShot, caption: "Vespa · Product page" },
+      { src: vespaBuildListShot, caption: "Vespa · Build list" },
+      { src: monolithHeroShot, caption: "Monolith · Product page" },
+      { src: monolithChambersShot, caption: "Monolith · Three chambers" },
+    ],
     seed: 3,
   },
   {
@@ -61,7 +72,10 @@ const projects = [
     blurb:
       "Pick a base PC and swap the parts. Odoo checks every choice for compatibility and sets the final price server side, so the build on screen is one the workshop can make.",
     stack: "Next.js 15 · Odoo",
-    shots: [{ src: pcConfiguratorShot, caption: "PC Configurator, choosing case fans" }],
+    shots: [
+      { src: pcConfiguratorShot, caption: "Storefront · Choosing case fans" },
+      { src: pcConfiguratorOdooShot, caption: "Odoo · Authoring a PC's sections" },
+    ],
     seed: 11,
   },
   {
