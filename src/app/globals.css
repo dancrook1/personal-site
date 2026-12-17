@@ -118,7 +118,7 @@
   --animate-rise: rise 260ms var(--ease-out-quint) both;
   --animate-fade-out: fade-out 200ms var(--ease-out-quint) both;
   --animate-leave: leave 200ms var(--ease-out-quint) both;
-  /* The camo picker's popup, dropping out of its button. */
+  /* The camo picker's popup, coming out of its button. --pop-y is the side it comes from. */
   --animate-pop: pop 100ms var(--ease-out-quint) both;
   /* The unlock toast's timer bar. */
   --animate-drain: drain 6s linear both;
@@ -151,7 +151,7 @@
     from {
       opacity: 0;
       scale: 0.95;
-      translate: 0 -8px;
+      translate: 0 var(--pop-y, -8px);
     }
   }
   @keyframes drain {

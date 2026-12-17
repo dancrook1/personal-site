@@ -22,8 +22,9 @@ const tileOutline = "pointer-events-none absolute inset-0 rounded-md ring-inset"
 
 /**
  * The camo button and its popup. The popup is a native popover, so the browser handles light dismiss,
- * Escape and returning focus. It sits in the top layer, pinned under the button, which CamoShell fixes
- * 25px from the top and 20px from the right. At 30px tall, top-16 leaves the design's 8px gap.
+ * Escape and returning focus. It sits in the top layer, pinned 8px from the button, which CamoShell fixes
+ * 20px from the right: 25px from the top from lg up, where the 30px button needs top-16, and 20px from the
+ * bottom below lg, where the 44px button needs bottom-18 and the popup opens upwards.
  */
 export function CamoPicker({ equipped, unlocked, onEquip }: CamoPickerProps) {
   // Tiles only exist while the popup is open, so each opening plays their rise and a closed picker holds no canvases.
@@ -42,15 +43,16 @@ export function CamoPicker({ equipped, unlocked, onEquip }: CamoPickerProps) {
         popoverTarget={POPUP_ID}
         aria-expanded={open}
         data-open={open || undefined}
-        className="group flex items-center gap-2 rounded-lg bg-hud/80 py-1.5 pr-2.5 pl-1.5 text-label text-foreground ring-1 ring-input outline-none ring-inset transition duration-150 ease-out-quint hover:ring-white/30 focus-visible:ring-ring data-open:ring-white/30 motion-safe:active:scale-97"
+        className="group flex items-center gap-2 rounded-lg bg-hud/80 py-1.5 pr-2.5 pl-1.5 max-lg:bg-popover/92 max-lg:py-2.5 max-lg:pr-3.5 max-lg:pl-2.5 max-lg:shadow-hud text-label text-foreground ring-1 ring-input outline-none ring-inset transition duration-150 ease-out-quint hover:ring-white/30 focus-visible:ring-ring data-open:ring-white/30 motion-safe:active:scale-97"
       >
-        <span className="size-4.5 overflow-hidden rounded-sm">
+        <span className="size-4.5 overflow-hidden rounded-sm max-lg:size-6">
           <DitherCamo camo={equipped} cell={1.5} zoom={0.4} fade={0} speed={0} />
         </span>
         {equipped.name}
         <ChevronDownIcon
           aria-hidden
-          className="size-3.5 text-muted-foreground transition-transform duration-200 ease-spring group-data-open:rotate-180"
+          // Points at the popup: down from lg up, up below it.
+          className="size-3.5 text-muted-foreground transition-transform duration-200 ease-spring group-data-open:rotate-180 max-lg:-scale-y-100"
         />
       </button>
 
@@ -70,7 +72,7 @@ export function CamoPicker({ equipped, unlocked, onEquip }: CamoPickerProps) {
           if (event.newState === "open") popupRef.current?.querySelector<HTMLElement>("input:checked")?.focus();
           else setOpen(false);
         }}
-        className="fixed inset-auto top-16 right-5 m-0 origin-top-right flex-col gap-3 bg-popover p-3 text-popover-foreground shadow-hud ring-1 ring-white/12 ring-inset open:flex motion-safe:animate-pop motion-reduce:animate-fade-in"
+        className="fixed inset-auto top-16 right-5 m-0 origin-top-right flex-col max-lg:top-auto max-lg:bottom-18 max-lg:origin-bottom-right max-lg:[--pop-y:8px] gap-3 bg-popover p-3 text-popover-foreground shadow-hud ring-1 ring-white/12 ring-inset open:flex motion-safe:animate-pop motion-reduce:animate-fade-in"
       >
         <div className="flex items-center justify-between">
           <h2 id={`${POPUP_ID}-title`} className="text-label">
